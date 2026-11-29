@@ -21,7 +21,8 @@ export function createApp(): express.Express {
   app.use(
     pinoHttp({
       logger,
-      redact: ['req.headers.authorization'],
+      // pino-http's own redact list replaces the base logger's for request logs, so list every secret header here.
+      redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
       genReqId: (req) => (req as express.Request).requestId,
       customLogLevel: (_req, res, err) => {
         if (err || res.statusCode >= 500) return 'error';
