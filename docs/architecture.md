@@ -3,7 +3,7 @@
 Qaryati is a **modular monolith**: one Node.js + Express + TypeScript service, split into feature modules that each own their routes, logic and data access ([ADR 0003](adr/0003-modular-monolith.md)).
 It runs with PostgreSQL and Redis through Docker Compose. Database tables are described in [erd.md](erd.md).
 
-Items marked *planned* are agreed in the team guide but not merged into `main` yet. This page describes `main` at commit `dec2f22` (2026-11-23); it is refreshed with the final README.
+Items marked *planned* describe work not yet merged at the historical snapshot `dec2f22` (2026-11-23); sections outside provenance and review retain that snapshot. The Sources, Population, audit and Change Requests descriptions below reflect the current branch. Source verification and rejection are implemented on this branch and await team confirmation of their transition policy and merge to `main`.
 
 ## 1. System context
 
@@ -54,8 +54,8 @@ flowchart TB
     subgraph sara["Provenance and review"]
         sources[sources]
         audit["audit<br/>recordAudit()"]
-        population["population<br/>(planned)"]
-        changes["change-requests<br/>(planned)"]
+        population[population]
+        changes["change-requests"]
     end
     subgraph zeina["Village content"]
         events[events]
@@ -70,6 +70,9 @@ flowchart TB
     app --> hala & yaman & sara & zeina
     zeina -- "ensureExists" --> villages
     zeina -- "getById" --> sources
+    population -- "ensureExists" --> villages
+    population -- "getById" --> sources
+    changes -- "validate / apply proposal" --> population
     zeina -.-> geo
     geo -. "applyGeoEnrichment()" .-> villages
 ```
@@ -146,14 +149,16 @@ The auth routes are different:
 - `GET /auth/me`: `authenticate` → controller (no role check, no body).
 
 Which routes need a token:
-- **Public:** all content reads (villages, governorates, sources, events, landmarks, heritage, economy, facilities), `/health`, and `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`.
+- **Public:** all content reads (villages, governorates, sources, population, events, landmarks, heritage, economy, facilities), `/health`, and `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`.
 - **Signed in:** `GET /auth/me`, and every create / update on content (`EDITOR`, `REVIEWER`, `ADMIN`).
 - **`ADMIN` only:** `GET /users`, `GET /users/:id`, `PATCH /users/:id/role`, `PATCH /users/:id/status`, and deletes.
+- **Provenance and review:** reviewers and administrators verify or reject Sources and Population records and select preferred Population records. Change Request submission is restricted to editors, and withdrawal is restricted to the editor who submitted the pending request; editors can read only their own requests, while reviewers and administrators can read, approve or reject requests. A reviewer or administrator cannot approve their own request.
 
 Audit: these writes add an audit row in the same transaction as the change, so both succeed or fail together:
 - villages: create, update, delete, verify, reject, and geo enrichment (`after.source = 'geo-enrichment'`)
 - village relations: alternate names (add, update, delete) and nearby places (add, delete)
-- sources, landmarks, economy and facilities: their writes
+- sources, population, landmarks, economy and facilities: their writes
+- Change Requests: submission and review; approval also updates Population and records both audits in the same transaction
 - users: role and status changes
 
 Auth actions (register, login, refresh, logout) do not write audit rows.
@@ -170,20 +175,34 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 | Request ID | `X-Request-Id` header on every response; also in logs and audit rows |
 | Health | `GET /api/v1/health` returns `200` or `503` with `db` and `redis` status |
 | Roles | Visitor reads; `EDITOR` adds (as `PENDING`); `REVIEWER` verifies or rejects; `ADMIN` also deletes and manages users. The full matrix is in the team guide |
-| Conflicts | Endpoints that implement optimistic locking require the `version` the client read and return `409 CONFLICT` when it is stale. On `main`: sources update / delete (`expectedVersion`), village update / verify / reject and alternate-name update (`version`), and geo enrichment when called with `expectedVersion`. These writes increment `version`. Village and alternate-name deletes and nearby-place writes neither check nor increment it. The column alone does not prevent overwrites |
+| Conflicts | Endpoints that implement optimistic locking require the version the client read and return `409 CONFLICT` when it is stale. Sources update / delete and Population update / review / preferred selection use `expectedVersion`; Change Request submission and approval check `baseVersion`. Source review on this branch also uses `expectedVersion`. Actual versioned changes increment the version; matching no-ops do not. Population soft delete does not check or increment a version. The column alone does not prevent overwrites. Village update / verify / reject, alternate-name update and optional-version geo enrichment also use version checks; Village and alternate-name deletes and nearby-place writes do not check or increment it. |
 
 ### Merged vs planned workflows
 
 | Workflow | On `main` | Planned |
 |---|---|---|
-| Content creation (`PENDING`) with audit | villages, alternate names, sources, landmarks, economy, facilities | population |
+| Content creation (`PENDING`) with audit | villages, alternate names, sources, population, landmarks, economy, facilities | — |
 | Nearby places (no `verification_status`, so never `PENDING`) | Add with audit; ADMIN delete is a hard delete with audit | — |
-| Update with role and ownership rules (`EDITOR`: own `PENDING` only) | villages, alternate names, sources | other content |
-| Verify / reject endpoints | villages | population, other content |
+| Update with role and ownership rules (`EDITOR`: own `PENDING` only) | villages, alternate names, sources, population | other content |
+| Verify / reject endpoints | villages and population | Source endpoints are implemented on the current branch, pending policy confirmation and merge; other content remains planned in the historical snapshot |
 | Geo enrichment | `villageService.applyGeoEnrichment()` (no route) | Nominatim client in `integrations/geo` |
-| Population records (multiple sources per year) | Table and constraints only | Read and create endpoints, automatic `needs_review` |
-| Choosing the preferred population record | Table and constraint only (`is_preferred`) | Reviewer endpoint |
-| Change requests for edits to `VERIFIED` data | Table only | Endpoints and review flow |
+| Population records (multiple sources per year) | CRUD, review and automatic `needs_review` | — |
+| Choosing the preferred population record | Reviewer / administrator endpoint and preferred-only default reads | — |
+| Change requests for edits to `VERIFIED` Population | Submit, list, detail, approve, reject and owner withdrawal | — |
+
+### Sources, Population and review behavior
+
+Sources and Population have public reads. Editors, reviewers and administrators can create; editors can directly edit only their own PENDING records, and reviewers and administrators can edit PENDING or VERIFIED records. Direct edits of VERIFIED Sources and Population preserve verification status and, for Population, verification metadata. Only administrators can soft-delete. Source deletion requires a matching `expectedVersion` and increments the stored `version`; Population deletion does neither. Existing Population rows retain their Source references and remain readable after Source soft deletion.
+
+Source VERIFY changes PENDING or REJECTED to VERIFIED; REJECT changes PENDING or VERIFIED to REJECTED. A matching repeated decision is a no-op after the version check. This is implemented on the current branch by following the Population convention; the specific Source transition policy awaits team confirmation and merge, and is not presented as accepted on `main`. Source review records `updatedById` and a VERIFY or REJECT audit; the Source model has no separate verifier or verification-time fields.
+
+Population anomaly detection compares a created or changed value with the latest applicable non-deleted VERIFIED record for the village, excluding the record being updated. A difference greater than 50% sets `needsReview`; direct updates preserve an existing flag. VERIFY clears the flag and records the reviewer and time; REJECT preserves it, clears verification metadata and preference, and chooses no replacement. An actual `referenceYear` change also clears preference without replacement.
+
+Reviewers and administrators select a VERIFIED preferred record using its `expectedVersion` and the observed preferred slot (ID and version, or `null`). Population lists default to preferred records; `includeAll=true` includes both preference values and cannot be combined with `isPreferred`. An explicit `isPreferred` selects either flag; there is no fallback when a year has no preferred record and no implicit VERIFIED filter.
+
+An editor can propose an effective change to a VERIFIED Population record at its `baseVersion`. Approval rechecks the target and applies the proposal as a new verification; rejection leaves Population unchanged. An editor can withdraw their own pending request, represented as REJECTED with a withdrawal audit marker. Locks, guarded updates and database constraints protect concurrent mutations. A mutation and its audit share a transaction; approval includes the Population update, request transition and both audits, so a failure rolls them back together. Failed requests and matching no-ops do not create mutation audits. Source audit snapshots redact URL query strings and fragments. See [ADR-0007](adr/0007-conflicting-population-information.md), which remains Proposed, and the [Sources](openapi/sources.yaml), [Population](openapi/population.yaml) and [Change Requests](openapi/change-requests.yaml) contracts.
+
+The [isolated k6 write workload](../k6/write-performance/README.md) tests Source and Population writes and reconciles audit records; its documented measurement predates Change Request approval and withdrawal and is not a production-capacity target.
 
 ## 6. Security
 

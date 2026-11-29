@@ -266,13 +266,16 @@ Shared columns on content tables:
 | Column | Purpose |
 |---|---|
 | `verification_status` | `PENDING`, `VERIFIED` or `REJECTED`; new content starts as `PENDING` |
-| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where the endpoint compares the client's version before writing and returns `409 Conflict` when it is stale. On `main`: sources update / delete, village update / verify / reject, alternate-name update, and geo enrichment with `expectedVersion`; these also increment it. Village and alternate-name soft deletes do not check or increment it |
+| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where an endpoint compares the client's version and returns `409 Conflict` when it is stale. Sources update / delete and Population update / review / preferred selection use `expectedVersion`; Source review on the current branch also uses it. Actual changes increment the version, while matching no-ops do not. Population soft delete does not check or increment it. Village update / verify / reject, alternate-name update, and geo enrichment with `expectedVersion` also check it; Village and alternate-name soft deletes do not check or increment it |
 | `deleted_at` | Soft delete; rows are hidden, not removed. Tables without this column (for example `nearby_places`, the reference tables, `users` and `refresh_tokens`) are not soft-deleted |
 | `created_by_id`, `updated_by_id` | References to `users` (lines omitted above to keep the diagram readable) |
 | `source_id` | Reference to `sources` for provenance |
 
-`population_records` also has `verified_by_id` referencing `users`, and requires a `source_id`.
-Its unique key is (`village_id`, `reference_year`, `source_id`): several sources can report the same year. The database allows at most one record with `is_preferred = true` per village and year (see below). Choosing the preferred record, verification and the automatic `needs_review` flag are planned workflows; only the table and its constraints are on `main`.
+`sources` has nullable creator and updater references to `users`, including `updated_by_id` for a review on the current branch. It has no separate verifier or verification-time columns; the review actor is also captured in the audit record. Source verification and rejection are implemented on this branch, pending team confirmation of the transition policy and merge to `main`.
+
+`population_records` requires a Village and Source and has nullable `verified_by_id` and `verified_at` verification metadata. Its unique key is (`village_id`, `reference_year`, `source_id`): several sources can report the same year, but a soft-deleted row still reserves its key. The partial unique index allows at most one record with `is_preferred = true` per village and year, including a soft-deleted row if one retains that flag. Population soft deletion and rejection clear preference. Reviewers and administrators can select a preferred record; reads default to preferred records, while `includeAll=true` includes both preference values. `needs_review` records the application's anomaly flag and is cleared by verification. These are implemented workflows, not additional database constraints.
+
+Soft-deleting a Source hides it from Source reads but leaves its foreign key and historical Population records intact. Source status changes likewise do not cascade to those records.
 
 ## 3. Users, authentication, audit and change requests
 
@@ -282,6 +285,9 @@ erDiagram
     users |o--o{ audit_logs : "actor_id"
     users ||--o{ change_requests : "requested_by_id"
     users |o--o{ change_requests : "reviewed_by_id"
+    users |o--o{ population_records : "verified_by_id"
+    users |o--o{ sources : "created_by_id"
+    users |o--o{ sources : "updated_by_id"
     users {
         uuid id PK
         text email UK
@@ -330,8 +336,8 @@ erDiagram
 ```
 
 - `refresh_tokens` stores only a SHA-256 hash of each token; rotation revokes the old row.
-- `audit_logs` has no `updated_at`, and the application only inserts into it: there is no code path that updates or deletes audit rows. The database does not enforce this (no trigger or revoked permission). `entity_type` + `entity_id` point to any table, so they are not foreign keys.
-- `change_requests` uses the same polymorphic `entity_type` + `entity_id`, plus `base_version` to detect edits made in the meantime. Only the table exists on `main`; the change request endpoints are planned.
+- `audit_logs` has no `updated_at`, and the application only inserts into it: there is no application code path that updates or deletes audit rows. The database does not enforce this (no trigger or revoked permission). Its optional `actor_id` is a User foreign key; `entity_type` + `entity_id` identify an application entity and are not foreign keys. Business mutations and their audit records share a transaction.
+- `change_requests` uses the same polymorphic `entity_type` + `entity_id`, with no foreign key to the target, plus `base_version` to detect edits made in the meantime. The requester is a required User foreign key and the reviewer is optional. The implemented API currently accepts Population proposals and supports submission, listing, detail, approval, rejection and owner withdrawal. Withdrawal uses `REJECTED` and an audit marker. Approval updates Population, the request and both audit records atomically.
 
 ## Constraints and indexes
 
@@ -352,7 +358,7 @@ Besides primary and foreign keys, the database enforces these rules. The last fo
 | `population_records` | `population > 0`; `reference_year BETWEEN 1800 AND 2100` | Check constraints |
 | `villages`, `landmarks`, `facilities` | `latitude` between -90 and 90, `longitude` between -180 and 180 (or null) | Check constraints |
 
-Every foreign key column has its own index (for example `villages.governorate_id`, `landmarks.source_id`, `*.created_by_id`), and `audit_logs` is indexed on (`entity_type`, `entity_id`), `actor_id` and `created_at`.
+Foreign-key indexes include `sources.created_by_id` and `updated_by_id`; Population indexes its village, Source, verifier, creator and updater; Change Requests index requester and reviewer as well as status. `audit_logs` is indexed on (`entity_type`, `entity_id`), `actor_id` and `created_at`. Other content indexes include `villages.governorate_id` and `landmarks.source_id`.
 
 In the diagrams, `UK` marks a column that is unique on its own or part of a composite unique key; the table above says which.
 
