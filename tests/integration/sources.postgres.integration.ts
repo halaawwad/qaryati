@@ -113,6 +113,36 @@ afterEach(async () => { try {
 afterAll(async () => { try { if (db) await db.$disconnect(); } catch (error) { safeFailure(error); } });
 
 describe('Sources with PostgreSQL', () => {
+  it('leaves referencing Population unchanged when a Source is verified and rejected',safeTest(async()=>{
+    const actorId=await actor(),source=await fixture(actorId),govId=randomUUID(),villageId=randomUUID(),recordId=randomUUID();
+    try {
+      await db.governorate.create({data:{id:govId,nameAr:`ar-${govId}`,nameEn:`en-${govId}`,code:`fixture-${govId}`}});
+      await db.village.create({data:{id:villageId,governorateId:govId,slug:`fixture-${villageId}`,nameAr:'Fictional'}});
+      const before=await db.populationRecord.create({data:{id:recordId,villageId,sourceId:source.id,population:100,referenceYear:2020}});
+      const context={actorId,role:'ADMIN' as const,requestId:requestId()};await repository.review(source.id,{expectedVersion:1},'VERIFIED',context);
+      await repository.review(source.id,{expectedVersion:2},'REJECTED',{...context,requestId:requestId()});
+      expect(await db.populationRecord.findUniqueOrThrow({where:{id:recordId}})).toEqual(before);
+    } finally {await db.populationRecord.deleteMany({where:{id:recordId}});await db.village.deleteMany({where:{id:villageId}});await db.governorate.deleteMany({where:{id:govId}});}
+  }));
+  it('persists review transitions and audits without auditing stale requests or no-ops', safeTest(async()=>{
+    const actorId=await actor(),source=await fixture(actorId),token=jwt.sign({role:'REVIEWER'},secret,{subject:actorId});
+    const post=(action:string,version:number,rid:string)=>request(app).post(`/api/v1/sources/${source.id}/${action}`).set('Authorization',`Bearer ${token}`).set('X-Request-Id',rid).send({expectedVersion:version});
+    const verifyId=requestId(),verifiedResponse=await post('verify',1,verifyId);expect(verifiedResponse.status).toBe(200);expect(verifiedResponse.body.data).toMatchObject({verificationStatus:'VERIFIED',version:2});
+    expect(await db.auditLog.findFirstOrThrow({where:{requestId:verifyId}})).toMatchObject({action:'VERIFY',actorId,before:{verificationStatus:'PENDING'},after:{verificationStatus:'VERIFIED'}});
+    const noopId=requestId(),staleId=requestId();expect((await post('verify',2,noopId)).status).toBe(200);expect((await post('reject',1,staleId)).status).toBe(409);
+    expect(await db.auditLog.count({where:{requestId:{in:[noopId,staleId]}}})).toBe(0);
+    const rejectId=requestId();expect((await post('reject',2,rejectId)).status).toBe(200);expect(await db.source.findUniqueOrThrow({where:{id:source.id}})).toMatchObject({verificationStatus:'REJECTED',version:3,updatedById:actorId});expect(await db.auditLog.findFirstOrThrow({where:{requestId:rejectId}})).toMatchObject({action:'REJECT',actorId,before:{verificationStatus:'VERIFIED'},after:{verificationStatus:'REJECTED'}});
+  }));
+  it('rolls back Source review when audit insertion fails',safeTest(async()=>{
+    const actorId=await actor(),source=await fixture(actorId),rid=requestId(),before=await db.source.findUniqueOrThrow({where:{id:source.id}});
+    await db.$executeRaw`ALTER TABLE audit_logs ADD CONSTRAINT source_review_test_failure CHECK (action <> 'VERIFY' OR entity_type <> 'Source') NOT VALID`;
+    try {const res=await request(app).post(`/api/v1/sources/${source.id}/verify`).set('Authorization',`Bearer ${jwt.sign({role:'ADMIN'},secret,{subject:actorId})}`).set('X-Request-Id',rid).send({expectedVersion:1});expect(res.status).toBe(500);expect(await db.source.findUniqueOrThrow({where:{id:source.id}})).toEqual(before);expect(await db.auditLog.count({where:{requestId:rid}})).toBe(0);}finally{await db.$executeRaw`ALTER TABLE audit_logs DROP CONSTRAINT source_review_test_failure`;}
+  }));
+  it.each(['review','update','delete'] as const)('serializes review against concurrent %s',safeTest(async(other:'review'|'update'|'delete')=>{
+    const actorId=await actor(),source=await fixture(actorId),context={actorId,role:'ADMIN' as const};const first=requestId(),second=requestId();
+    const results=await Promise.allSettled([repository.review(source.id,{expectedVersion:1},'VERIFIED',{...context,requestId:first}),other==='review'?repository.review(source.id,{expectedVersion:1},'REJECTED',{...context,requestId:second}):other==='update'?repository.update(source.id,{expectedVersion:1,title:'Concurrent'}, {...context,requestId:second}):repository.softDelete(source.id,{expectedVersion:1},{...context,requestId:second})]);
+    expect(results.filter(r=>r.status==='fulfilled')).toHaveLength(1);expect(results.filter(r=>r.status==='rejected')).toHaveLength(1);expect(await db.auditLog.count({where:{requestId:{in:[first,second]}}})).toBe(1);
+  }));
   it('persists a full URL while sanitizing CREATE, UPDATE and DELETE audit snapshots', safeTest(async () => {
     const actorId=await actor(), token=jwt.sign({role:'ADMIN'},secret,{subject:actorId}), createId=requestId();
     const url='https://example.invalid/census?token=synthetic-secret#synthetic-fragment';

@@ -2,17 +2,12 @@
 
 ## Status
 
-Proposed for team review. This record distinguishes the implementation at
-main commit `69e86fc` from later branch-only work; it does not accept this ADR.
-
-- **Merged:** sourced Population CRUD, verification and rejection, preferred
-  selection, the preferred uniqueness constraint, optimistic checks, and audit.
-- **Implemented but unmerged:** preferred-default reads (`2306314`), version
-  exhaustion protection (`8a1331c`), and Population
-  Change Request submission, listing, detail and rejection (`436bc89`). These
-  commits build on one another; their presence on a branch is not acceptance.
-- **Implemented on the Change Requests branch, unmerged:** approval and owner
-  withdrawal with the confirmed review lifecycle. Remaining details are below.
+Proposed for team review; merging the implementation does not accept this ADR.
+Sourced Population CRUD and review, preferred selection and default reads,
+version exhaustion protection, and Population Change Request submission,
+listing, detail, approval, rejection and withdrawal have been merged into main
+(including PRs #56–#59). The implementation's merge does not establish that the
+team has accepted this ADR.
 
 ## Context
 
@@ -27,10 +22,9 @@ silently overwrite a review, and changes must be traceable.
 ## Decision
 
 The following describes the existing model and implementation. Confirmed team
-policies are identified below; branch-only implementation remains subject to
-review and merge.
+policies are identified below; ADR acceptance remains subject to team review.
 
-### Sourced records and review (merged, with final-review corrections on this branch)
+### Sourced records and review
 
 - Population records require a source and belong to a village. A composite
   unique key on village, reference year and source allows multiple sources for
@@ -78,21 +72,20 @@ one transaction. Selecting the existing preferred record with matching
 expectations is a no-op. Selection does not establish that every year has a
 preferred record.
 
-The preferred-read branch returns preferred records by default. `includeAll=true`
+Population lists return preferred records by default. `includeAll=true`
 returns both preference values; an explicit `isPreferred=true` or `false`
 filters that flag, and combining it with `includeAll=true` is invalid. There is
 no automatic fallback for a year without a preferred record. The read filter
 does not independently require `VERIFIED`, so legacy preferred records of other
-statuses can appear. Main currently returns all preference values by default.
+statuses can appear.
 
-The final-review branch adds a guard against incrementing a Population version
+The implementation guards against incrementing a Population version
 at the PostgreSQL integer maximum, returning a conflict for an actual change;
-matching no-ops can still succeed. This protection is implemented on that
-branch and its descendants, not on main.
+matching no-ops can still succeed.
 
-### Change Requests (implemented on this branch, unmerged)
+### Change Requests
 
-On the Change Requests branch an editor can submit a proposed Population edit
+An editor can submit a proposed Population edit
 against a verified record at a matching `baseVersion`. The proposal must make
 an actual change; a replacement source must be active. It does not alter the
 Population record or reserve a preferred slot, and multiple pending requests

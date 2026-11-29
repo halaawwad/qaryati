@@ -247,6 +247,83 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
+  "/api/v1/sources/{id}/verify":
+    post:
+      operationId: verifySource
+      summary: Verify a source
+      description: &sourceReviewDescription >-
+        REVIEWER or ADMIN only. VERIFY transitions PENDING or REJECTED to
+        VERIFIED; REJECT transitions PENDING or VERIFIED to REJECTED. A
+        matching repeated decision is a no-op, even at the maximum version.
+        A stale expectedVersion returns 409 before the no-op check. A change at
+        version 2147483647 returns 409. Changes increment version and write an
+        audit atomically. Referencing Population records are not changed. Source
+        review has no separate verifier or verification-time fields.
+      security: [ { bearerAuth: [] } ]
+      parameters: &sourceReviewParameters
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          example: 11111111-1111-4111-8111-111111111111
+      requestBody: &sourceReviewBody
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DeleteSource' }
+            example: { expectedVersion: 1 }
+      responses:
+        '200':
+          description: Verified or unchanged source.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/Source' }
+              example:
+                data: { id: '11111111-1111-4111-8111-111111111111', title: Fictional census report, sourceType: CENSUS, author: null, publisher: null, year: 2020, url: 'https://example.org/report', citationText: null, verificationStatus: VERIFIED, version: 2, createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T11:00:00.000Z' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
+  "/api/v1/sources/{id}/reject":
+    post:
+      operationId: rejectSource
+      summary: Reject a source
+      description: *sourceReviewDescription
+      security: [ { bearerAuth: [] } ]
+      parameters: *sourceReviewParameters
+      requestBody: *sourceReviewBody
+      responses:
+        '200':
+          description: Rejected or unchanged source.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data: { $ref: '#/components/schemas/Source' }
+              example:
+                data: { id: '11111111-1111-4111-8111-111111111111', title: Fictional census report, sourceType: CENSUS, author: null, publisher: null, year: 2020, url: 'https://example.org/report', citationText: null, verificationStatus: REJECTED, version: 2, createdAt: '2026-01-01T10:00:00.000Z', updatedAt: '2026-01-01T11:00:00.000Z' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
 components:
   securitySchemes:
     bearerAuth: { type: http, scheme: bearer, bearerFormat: JWT }

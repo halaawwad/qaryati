@@ -3,9 +3,14 @@ import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
 import { validate } from '../../shared/middlewares/validate.js';
 import * as controller from './sources.controller.js';
-import { createSourceSchema, deleteSourceSchema, listSourcesQuerySchema, sourceParamsSchema, updateSourceSchema } from './sources.schemas.js';
+import { createSourceSchema, deleteSourceSchema, listSourcesQuerySchema, reviewSourceSchema, sourceParamsSchema, updateSourceSchema } from './sources.schemas.js';
 
 export const sourcesRouter = Router();
+
+sourcesRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: sourceParamsSchema, body: reviewSourceSchema }), controller.verify);
+sourcesRouter.post('/:id/reject', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: sourceParamsSchema, body: reviewSourceSchema }), controller.reject);
 
 sourcesRouter.post('/', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADMIN'),
   validate({ body: createSourceSchema }), controller.create);

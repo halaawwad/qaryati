@@ -2,7 +2,7 @@ import type { Prisma, Role, Source, SourceType, VerificationStatus } from '@pris
 import { prisma } from '../../shared/db.js';
 import { AuditAction } from '@prisma/client';
 import { recordAudit } from '../audit/audit.service.js';
-import type { CreateSourceInput, DeleteSourceInput, UpdateSourceInput } from './sources.schemas.js';
+import type { CreateSourceInput, DeleteSourceInput, ReviewSourceInput, UpdateSourceInput } from './sources.schemas.js';
 import { ConflictError, ForbiddenError, NotFoundError } from '../../shared/errors.js';
 
 export interface SourceCreateContext {
@@ -32,6 +32,7 @@ export interface SourceListParams {
 }
 
 export interface SourceRepository {
+  review(id: string, input: ReviewSourceInput, target: 'VERIFIED' | 'REJECTED', context: SourceUpdateContext): Promise<SourceDetails>;
   softDelete(id: string, input: DeleteSourceInput, context: SourceUpdateContext): Promise<SourceDeletion>;
   update(id: string, input: UpdateSourceInput, context: SourceUpdateContext): Promise<SourceDetails>;
   create(input: CreateSourceInput, context: SourceCreateContext): Promise<SourceDetails>;
@@ -73,6 +74,34 @@ function updateSnapshot(source: SourceDetails): Prisma.InputJsonObject {
 }
 
 export const sourceRepository: SourceRepository = {
+  async review(id, input, target, context) {
+    if (context.role !== 'REVIEWER' && context.role !== 'ADMIN') throw new ForbiddenError();
+    return prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<{ id: string }[]>`
+        SELECT id FROM sources WHERE id = ${id}::uuid AND deleted_at IS NULL FOR UPDATE
+      `;
+      if (!locked.length) throw new NotFoundError('Source not found');
+      const current = await tx.source.findFirst({ where: { id, deletedAt: null }, select: sourceSelect });
+      if (!current) throw new NotFoundError('Source not found');
+      if (current.version !== input.expectedVersion) throw new ConflictError('Source version conflict');
+      if (current.verificationStatus === target) return current;
+      if (current.version >= 2147483647) throw new ConflictError('Source version exhausted');
+      let updated: SourceDetails;
+      try {
+        updated = await tx.source.update({
+          where: { id, deletedAt: null, version: input.expectedVersion, verificationStatus: current.verificationStatus },
+          data: { verificationStatus: target, updatedById: context.actorId, version: { increment: 1 } },
+          select: sourceSelect,
+        });
+      } catch (err) {
+        if (typeof err === 'object' && err !== null && 'code' in err && err.code === 'P2025') throw new ConflictError('Source changed during review');
+        throw err;
+      }
+      await recordAudit({ entityType: 'Source', entityId: id, action: target === 'VERIFIED' ? AuditAction.VERIFY : AuditAction.REJECT,
+        actorId: context.actorId, requestId: context.requestId, before: updateSnapshot(current), after: updateSnapshot(updated) }, tx);
+      return updated;
+    });
+  },
   async softDelete(id, input, context) {
     if (context.role !== 'ADMIN') throw new ForbiddenError();
     return prisma.$transaction(async (tx) => {
