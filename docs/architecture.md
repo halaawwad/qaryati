@@ -3,7 +3,7 @@
 Qaryati is a **modular monolith**: one Node.js + Express + TypeScript service, split into feature modules that each own their routes, logic and data access ([ADR 0003](adr/0003-modular-monolith.md)).
 It runs with PostgreSQL and Redis through Docker Compose. Database tables are described in [erd.md](erd.md).
 
-Items marked *planned* are agreed in the team guide but not merged into `main` yet. This page describes `main` at commit `dec2f22` (2026-11-23); it is refreshed with the final README.
+This page describes `main` on 2026-11-29 (`faeadaf`) together with content verification from PR #61. Items marked *planned* are agreed in the team guide but not built yet.
 
 ## 1. System context
 
@@ -18,13 +18,13 @@ flowchart LR
         redis[("Redis 7<br/>:6380 → 6379")]
     end
 
-    osm["OpenStreetMap<br/>(planned)"]
+    osm["OpenStreetMap<br/>Nominatim"]
 
     client -- "HTTPS / JSON<br/>/api/v1" --> api
     k6 -.-> api
     api -- "Prisma" --> pg
-    api -- "rate limits,<br/>cache (planned)" --> redis
-    api -. "integrations/geo<br/>(planned)" .-> osm
+    api -- "rate limits,<br/>geo cache" --> redis
+    api -. "integrations/geo<br/>(off by default)" .-> osm
 ```
 
 | Service | From your machine | Inside Docker |
@@ -33,7 +33,9 @@ flowchart LR
 | PostgreSQL | `localhost:5433` | `postgres:5432` |
 | Redis | `localhost:6380` | `redis:6379` |
 
-Host ports can be changed in `.env` with `APP_HOST_PORT`, `POSTGRES_HOST_PORT` and `REDIS_HOST_PORT`.
+Host ports can be changed in `.env` with `APP_HOST_PORT`, `POSTGRES_HOST_PORT` and `REDIS_HOST_PORT`. PostgreSQL and Redis are published on `127.0.0.1` only, so other devices on the network cannot reach them.
+
+Redis holds the rate-limit counters and, when `GEO_ENABLED=true`, the Nominatim cache, the geo candidates and request coordination. Read endpoints are served from PostgreSQL, not from a Redis cache. The geo lookup is off by default; see [geo-integration.md](geo-integration.md).
 
 ## 2. Modules
 
@@ -54,8 +56,8 @@ flowchart TB
     subgraph sara["Provenance and review"]
         sources[sources]
         audit["audit<br/>recordAudit()"]
-        population["population<br/>(planned)"]
-        changes["change-requests<br/>(planned)"]
+        population[population]
+        changes[change-requests]
     end
     subgraph zeina["Village content"]
         events[events]
@@ -65,13 +67,14 @@ flowchart TB
         facilities[facilities]
     end
 
-    geo["integrations/geo<br/>Nominatim client (planned)"]
+    geo["integrations/geo<br/>Nominatim client"]
 
     app --> hala & yaman & sara & zeina
     zeina -- "ensureExists" --> villages
     zeina -- "getById" --> sources
-    zeina -.-> geo
-    geo -. "applyGeoEnrichment()" .-> villages
+    population -- "ensureExists" --> villages
+    changes -- "validate / apply" --> population
+    villages -- "geo-candidates,<br/>geo-enrichment" --> geo
 ```
 
 All modules also use `src/shared/`: `db` (Prisma), `cache` (Redis), `logger`, `errors`, `pagination`, and the middlewares `requestId`, `validate`, `authenticate`, `requireRole`, `rateLimit` and `errorHandler`.
@@ -79,7 +82,7 @@ All modules also use `src/shared/`: `db` (Prisma), `cache` (Redis), `logger`, `e
 | Owner | Modules |
 |---|---|
 | Hala | `auth`, `users`, `shared/`, project setup, database schema and seed |
-| Yaman | `villages`, `governorates`, Redis cache, k6 read tests |
+| Yaman | `villages`, `governorates`, trigram search indexes, k6 read tests |
 | Sara | `sources`, `audit`, `population`, `change-requests`, k6 write tests |
 | Zeina | `events`, `landmarks`, `heritage`, `economy`, `facilities`, `integrations/geo` |
 
@@ -104,7 +107,7 @@ flowchart LR
 
 Exceptions to the layering:
 - `GET /api/v1/health` lives in `src/routes.ts` and calls Prisma (`SELECT 1`) and Redis (`PING`) directly, without a module or repository, because it only checks that the dependencies answer.
-- `sources` and `users` call `recordAudit()` from their repository, inside the same transaction as the write; `landmarks`, `economy` and `facilities` call it from the service with the transaction client.
+- `sources` and `users` call `recordAudit()` from their repository, inside the same transaction as the write. `villages` calls it through `villages.audit.ts`. `population`, `change-requests` and the five content modules call it from the service with the transaction client.
 
 ## 4. Request lifecycle
 
@@ -146,14 +149,19 @@ The auth routes are different:
 - `GET /auth/me`: `authenticate` → controller (no role check, no body).
 
 Which routes need a token:
-- **Public:** all content reads (villages, governorates, sources, events, landmarks, heritage, economy, facilities), `/health`, and `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`.
-- **Signed in:** `GET /auth/me`, and every create / update on content (`EDITOR`, `REVIEWER`, `ADMIN`).
+- **Public:** all content reads (villages, governorates, sources, population records, events, landmarks, heritage, economy, facilities), `/health`, and `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`.
+- **Signed in:** `GET /auth/me`, and every create / update on content (`EDITOR`, `REVIEWER`, `ADMIN`). `GET /change-requests` and `GET /change-requests/:id` are open to all three roles; an `EDITOR` only sees their own requests.
+- **`EDITOR` only:** `POST /change-requests` and `POST /change-requests/:id/withdraw` (own requests only).
+- **`REVIEWER` and `ADMIN`:** `POST .../:id/verify` and `.../:id/reject` on villages, population records, events, landmarks, heritage, economy and facilities; `POST /population-records/:id/preferred`; `POST /change-requests/:id/approve` and `/reject`; `GET /villages/:id/geo-candidates` and `POST /villages/:id/geo-enrichment`.
 - **`ADMIN` only:** `GET /users`, `GET /users/:id`, `PATCH /users/:id/role`, `PATCH /users/:id/status`, and deletes.
 
 Audit: these writes add an audit row in the same transaction as the change, so both succeed or fail together:
 - villages: create, update, delete, verify, reject, and geo enrichment (`after.source = 'geo-enrichment'`)
 - village relations: alternate names (add, update, delete) and nearby places (add, delete)
-- sources, landmarks, economy and facilities: their writes
+- sources: create, update, delete
+- population records: create, update, delete, verify, reject, and choosing the preferred record
+- events, landmarks, heritage, economy and facilities: create, update, delete, verify, reject
+- change requests: submit, approve, reject and withdraw; approving also writes an `UPDATE` row for the changed population record
 - users: role and status changes
 
 Auth actions (register, login, refresh, logout) do not write audit rows.
@@ -170,20 +178,20 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 | Request ID | `X-Request-Id` header on every response; also in logs and audit rows |
 | Health | `GET /api/v1/health` returns `200` or `503` with `db` and `redis` status |
 | Roles | Visitor reads; `EDITOR` adds (as `PENDING`); `REVIEWER` verifies or rejects; `ADMIN` also deletes and manages users. The full matrix is in the team guide |
-| Conflicts | Endpoints that implement optimistic locking require the `version` the client read and return `409 CONFLICT` when it is stale. On `main`: sources update / delete (`expectedVersion`), village update / verify / reject and alternate-name update (`version`), and geo enrichment when called with `expectedVersion`. These writes increment `version`. Village and alternate-name deletes and nearby-place writes neither check nor increment it. The column alone does not prevent overwrites |
+| Conflicts | Endpoints that implement optimistic locking require the version the client read and return `409` when it is stale. Body field `version`: village update / verify / reject, alternate-name update, and update / verify / reject on events, landmarks, heritage, economy and facilities. Body field `expectedVersion`: sources update / delete, population update / verify / reject / preferred, and geo enrichment. Change requests store `baseVersion`, and approval fails if the record changed since. These writes increment `version`. Deletes other than sources, and nearby-place writes, neither check nor increment it |
 
 ### Merged vs planned workflows
 
 | Workflow | On `main` | Planned |
 |---|---|---|
-| Content creation (`PENDING`) with audit | villages, alternate names, sources, landmarks, economy, facilities | population |
+| Content creation (`PENDING`) with audit | villages, alternate names, sources, population, events, landmarks, heritage, economy, facilities | — |
 | Nearby places (no `verification_status`, so never `PENDING`) | Add with audit; ADMIN delete is a hard delete with audit | — |
-| Update with role and ownership rules (`EDITOR`: own `PENDING` only) | villages, alternate names, sources | other content |
-| Verify / reject endpoints | villages | population, other content |
-| Geo enrichment | `villageService.applyGeoEnrichment()` (no route) | Nominatim client in `integrations/geo` |
-| Population records (multiple sources per year) | Table and constraints only | Read and create endpoints, automatic `needs_review` |
-| Choosing the preferred population record | Table and constraint only (`is_preferred`) | Reviewer endpoint |
-| Change requests for edits to `VERIFIED` data | Table only | Endpoints and review flow |
+| Update with role rules (an `EDITOR` cannot edit reviewed records directly: `403 CHANGE_REQUEST_REQUIRED` on villages and the five content modules, `403` on population) | all content modules | — |
+| Verify / reject endpoints | villages, population, events, landmarks, heritage, economy, facilities | — |
+| Geo enrichment | `GET /villages/:id/geo-candidates` and `POST /villages/:id/geo-enrichment` (a reviewer confirms the candidate; off by default) | — |
+| Population records (multiple sources per year) | Create, read, update, delete; `needs_review` is set when a value differs by more than 50% from the latest `VERIFIED` record, and cleared on verify | — |
+| Choosing the preferred population record | `POST /population-records/:id/preferred`; lists return only preferred records unless `includeAll=true` | — |
+| Change requests for edits to `VERIFIED` data | Population records: submit, list, approve, reject, withdraw; no self-approval | Other entity types |
 
 ## 6. Security
 
@@ -191,4 +199,4 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 - `helmet` security headers, configurable CORS, `x-powered-by` disabled, 1 MB body limit.
 - Rate limits stored in Redis: a global API limit plus stricter limits on login, register and refresh. `/health` is not limited. Limits and windows are set with the `*RATE_LIMIT*` variables; see [security.md](security.md#rate-limiting).
 - The API itself serves plain HTTP on port 3000. In a deployment, HTTPS is expected to be terminated by a reverse proxy in front of it; set `TRUST_PROXY=true` only in that case so rate limits use the real client IP.
-- Server errors return a generic message; details stay in the logs. The `Authorization` header is redacted from logs.
+- Server errors return a generic message; details stay in the logs. The `Authorization` header is redacted from logs. The full review is in [security.md](security.md).

@@ -266,13 +266,16 @@ Shared columns on content tables:
 | Column | Purpose |
 |---|---|
 | `verification_status` | `PENDING`, `VERIFIED` or `REJECTED`; new content starts as `PENDING` |
-| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where the endpoint compares the client's version before writing and returns `409 Conflict` when it is stale. On `main`: sources update / delete, village update / verify / reject, alternate-name update, and geo enrichment with `expectedVersion`; these also increment it. Village and alternate-name soft deletes do not check or increment it |
+| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where the endpoint compares the client's version before writing and returns `409 Conflict` when it is stale. On `main`: update / verify / reject on villages, population records and the five content tables, alternate-name update, sources update / delete, choosing the preferred population record, and geo enrichment; these also increment it. Other soft deletes do not check or increment it |
 | `deleted_at` | Soft delete; rows are hidden, not removed. Tables without this column (for example `nearby_places`, the reference tables, `users` and `refresh_tokens`) are not soft-deleted |
 | `created_by_id`, `updated_by_id` | References to `users` (lines omitted above to keep the diagram readable) |
 | `source_id` | Reference to `sources` for provenance |
 
 `population_records` also has `verified_by_id` referencing `users`, and requires a `source_id`.
-Its unique key is (`village_id`, `reference_year`, `source_id`): several sources can report the same year. The database allows at most one record with `is_preferred = true` per village and year (see below). Choosing the preferred record, verification and the automatic `needs_review` flag are planned workflows; only the table and its constraints are on `main`.
+Its unique key is (`village_id`, `reference_year`, `source_id`): several sources can report the same year. The database allows at most one record with `is_preferred = true` per village and year (see below). How the columns are used:
+- `is_preferred` is set by a reviewer with `POST /population-records/:id/preferred`. It is cleared when the record's year changes, and when the record is rejected or deleted.
+- `needs_review` is set when a new or changed value differs by more than 50% from the village's latest `VERIFIED` record, and cleared when the record is verified or a change request for it is approved.
+- `verified_by_id` and `verified_at` are set on verify and on change-request approval, and cleared on reject.
 
 ## 3. Users, authentication, audit and change requests
 
@@ -331,11 +334,11 @@ erDiagram
 
 - `refresh_tokens` stores only a SHA-256 hash of each token; rotation revokes the old row.
 - `audit_logs` has no `updated_at`, and the application only inserts into it: there is no code path that updates or deletes audit rows. The database does not enforce this (no trigger or revoked permission). `entity_type` + `entity_id` point to any table, so they are not foreign keys.
-- `change_requests` uses the same polymorphic `entity_type` + `entity_id`, plus `base_version` to detect edits made in the meantime. Only the table exists on `main`; the change request endpoints are planned.
+- `change_requests` uses the same polymorphic `entity_type` + `entity_id`, plus `base_version` to detect edits made in the meantime. On `main` the endpoints accept `entity_type = 'PopulationRecord'` only. An `EDITOR` submits or withdraws a request; a `REVIEWER` or `ADMIN` other than the requester approves or rejects it, which sets `status`, `reviewed_by_id` and `reviewed_at`.
 
 ## Constraints and indexes
 
-Besides primary and foreign keys, the database enforces these rules. The last four groups are written by hand in the `init` migration, because Prisma cannot express them in `schema.prisma`.
+Besides primary and foreign keys, the database enforces these rules. The partial, expression and check rules are written by hand in the `init` migration, because Prisma cannot express them in `schema.prisma`.
 
 | Table | Rule | Kind |
 |---|---|---|
@@ -353,6 +356,8 @@ Besides primary and foreign keys, the database enforces these rules. The last fo
 | `villages`, `landmarks`, `facilities` | `latitude` between -90 and 90, `longitude` between -180 and 180 (or null) | Check constraints |
 
 Every foreign key column has its own index (for example `villages.governorate_id`, `landmarks.source_id`, `*.created_by_id`), and `audit_logs` is indexed on (`entity_type`, `entity_id`), `actor_id` and `created_at`.
+
+For the village search, the `add_trigram_search_indexes` migration enables the `pg_trgm` extension and adds four GIN trigram indexes: `villages.name_ar`, `villages.name_en`, `villages.slug` and `village_names.name`. The village search (`GET /villages?search=`) is written as a `UNION` in raw SQL so each part can use these indexes; a single `OR` with a subquery made PostgreSQL scan the whole table.
 
 In the diagrams, `UK` marks a column that is unique on its own or part of a composite unique key; the table above says which.
 
