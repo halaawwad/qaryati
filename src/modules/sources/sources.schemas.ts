@@ -68,3 +68,8 @@ export const deleteSourceSchema = z.strictObject({
 });
 
 export type DeleteSourceInput = z.infer<typeof deleteSourceSchema>;
+
+export const reviewSourceSchema = z.strictObject({
+  expectedVersion: updateSourceSchema.shape.expectedVersion,
+});
+export type ReviewSourceInput = z.infer<typeof reviewSourceSchema>;

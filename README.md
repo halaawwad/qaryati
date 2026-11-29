@@ -99,6 +99,8 @@ Sources provide attribution for Population records. A Village can have different
 
 Source and Population reads are public. EDITOR, REVIEWER and ADMIN can create records; an editor can directly update their own PENDING records, while reviewers and administrators can update PENDING or VERIFIED records. Direct edits to VERIFIED Population and Sources preserve verification status and metadata. Only administrators can soft-delete. Source deletion requires `expectedVersion` and increments it; Population deletion requires no version and does not increment it. Source audit URL snapshots omit query strings and fragments, while the stored URL retains them.
 
+REVIEWER and ADMIN can verify or reject a Source using its `expectedVersion`. VERIFY moves PENDING or REJECTED to VERIFIED; REJECT moves PENDING or VERIFIED to REJECTED. A matching repeated decision is a no-op; an actual transition increments the version and records a VERIFY or REJECT audit atomically. These Source transition rules follow the Population convention as an implementation decision and require explicit team confirmation. Source reviews do not change referencing Population records, and Sources have no separate verifier or verification-time fields.
+
 Population anomaly detection compares a new or changed population value with the latest applicable non-deleted VERIFIED record for the Village, excluding the edited record on update. A difference greater than 50% sets `needsReview`; direct edits preserve an existing flag. REVIEWER and ADMIN can verify or reject Population records. VERIFY clears `needsReview`; verifying an already VERIFIED record with the flag set refreshes verification metadata, increments the version and writes an audit. With the flag clear, a matching repeat VERIFY is a no-op. REJECT preserves `needsReview`, clears verification metadata and preference, and selects no replacement.
 
 Reviewers and administrators select a VERIFIED preferred record using its `expectedVersion` and the observed `expectedPreferred` slot ID and version, or `null` for an empty slot. At most one record is preferred per Village and year. Village Population lists return preferred records by default; `includeAll=true` returns all eligible preference values, while explicit `isPreferred=true` or `false` filters by that flag. `includeAll=true` cannot be combined with `isPreferred`; `includeAll=false` permits the explicit filter. The default adds no implicit VERIFIED filter and does not fall back when no preferred record exists. An actual `referenceYear` change clears preference without selecting a replacement; other edits and an unchanged year preserve it. This default changes results for clients that previously expected all records.
@@ -111,7 +113,7 @@ Versioned writes check `expectedVersion` or `baseVersion` and return a conflict 
 
 ### API endpoints
 
-All paths include the `/api/v1` prefix. These 19 operations are described in the [Sources](docs/openapi/sources.yaml), [Population](docs/openapi/population.yaml), and [Change Requests](docs/openapi/change-requests.yaml) OpenAPI documents.
+All paths include the `/api/v1` prefix. These 21 operations are described in the [Sources](docs/openapi/sources.yaml), [Population](docs/openapi/population.yaml), and [Change Requests](docs/openapi/change-requests.yaml) OpenAPI documents.
 
 | Module | Method and path | Purpose |
 |---|---|---|
@@ -120,6 +122,8 @@ All paths include the `/api/v1` prefix. These 19 operations are described in the
 | Sources | `GET /api/v1/sources/{id}` | Get a source |
 | Sources | `PATCH /api/v1/sources/{id}` | Update a source |
 | Sources | `DELETE /api/v1/sources/{id}` | Soft-delete a source |
+| Sources | `POST /api/v1/sources/{id}/verify` | Verify a source |
+| Sources | `POST /api/v1/sources/{id}/reject` | Reject a source |
 | Population | `GET /api/v1/villages/{villageId}/population-records` | List a Village's records |
 | Population | `POST /api/v1/villages/{villageId}/population-records` | Create a record |
 | Population | `GET /api/v1/population-records/{id}` | Get a record |

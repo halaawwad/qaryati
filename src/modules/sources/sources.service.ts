@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { NotFoundError } from '../../shared/errors.js';
 import { buildPaginationMeta, parsePagination, type PaginationMeta } from '../../shared/pagination.js';
 import { sourceRepository, type SourceDetails, type SourceRepository, type SourceCreateContext, type SourceUpdateContext, type SourceDeletion } from './sources.repository.js';
-import type { CreateSourceInput, DeleteSourceInput, ListSourcesQuery, UpdateSourceInput } from './sources.schemas.js';
+import type { CreateSourceInput, DeleteSourceInput, ListSourcesQuery, ReviewSourceInput, UpdateSourceInput } from './sources.schemas.js';
 
 export interface SourceListResult {
   items: SourceDetails[];
@@ -11,6 +11,10 @@ export interface SourceListResult {
 
 export class SourceService {
   constructor(private readonly repository: SourceRepository = sourceRepository) {}
+
+  review(id: string, input: ReviewSourceInput, target: 'VERIFIED' | 'REJECTED', context: SourceUpdateContext): Promise<SourceDetails> {
+    return this.repository.review(id, input, target, context);
+  }
 
   softDelete(id: string, input: DeleteSourceInput, context: SourceUpdateContext): Promise<SourceDeletion> {
     return this.repository.softDelete(id, input, context);
