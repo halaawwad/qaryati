@@ -133,21 +133,68 @@ comparison measurement therefore had 3,190 stale and 1,595 contention conflicts.
 No unexpected response or contract failure occurred in any phase. Comparison
 measurement checks: 15,950 passed, zero failed.
 
+The original comparison measurement artifacts were recovered locally from the
+runner's retained `qaryati-write-perf.ddncKR41` output directory: the measurement
+summary, event stream and reconciliation manifest. These are local temporary
+artifacts, not committed results; preserve or export them securely if durable
+evidence is required. The summary reports an overall `http_req_duration` average
+of **82.483849296784 ms** (82.48 ms rounded). The event stream independently
+contains 15,951 duration samples with the same mean: 15,950 workload requests
+plus the single setup login. This is the 20-VU comparison measurement, not a
+warm-up or smoke result. `http_req_duration` covers sending, waiting and receiving;
+it does not include connection establishment.
+
+The native k6 `http_req_failed` rate was **0 / 15,951 = 0%**. The workload's
+response callbacks classify the intended 409s as expected; the setup login and
+contention GET use k6's default expected-status handling. The custom
+`unexpected_responses` counter was **0 / 14,355 mutation attempts = 0%**; it
+covers the nine mutation attempts per iteration, not the login or contention GET.
+The login and GET are separately checked, and there were **0 / 15,950 failed
+checks** and zero invalid contracts. The 4,785 expected conflicts are **29.998%**
+of 15,951 HTTP requests, or **33.333%** of the 14,355 mutation attempts: 3,190
+deliberately stale updates and 1,595 losing contention updates. These are correct
+optimistic-locking outcomes, not unexpected application failures. The manifest
+records 1,595 iterations started and completed, with zero interrupted; the
+summary did not report a dropped-iterations metric.
+
 Comparison-measurement latency in milliseconds (k6 `http_req_duration`):
 
-| Operation | p50 | p95 | p99 |
-| --- | ---: | ---: | ---: |
-| Overall | 70.28 | 170.52 | 277.18 |
-| Source create | 58.59 | 121.09 | 176.15 |
-| Source update | 64.57 | 141.83 | 209.21 |
-| Source stale | 48.64 | 103.82 | 157.88 |
-| Population create | 121.63 | 260.08 | 391.70 |
-| Population update | 105.21 | 226.09 | 327.42 |
-| Population stale | 85.69 | 181.39 | 256.44 |
-| Contention source create | 57.60 | 122.21 | 173.16 |
-| Contention PATCH A | 68.50 | 138.57 | 229.25 |
-| Contention PATCH B | 73.75 | 145.76 | 234.58 |
-| Contention read | 34.76 | 75.18 | 121.68 |
+| Operation | Average | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| Overall | 82.48 | 70.28 | 170.52 | 277.18 |
+| Source create | 66.56 | 58.59 | 121.09 | 176.15 |
+| Source update | 74.82 | 64.57 | 141.83 | 209.21 |
+| Source stale | 55.66 | 48.64 | 103.82 | 157.88 |
+| Population create | 142.01 | 121.63 | 260.08 | 391.70 |
+| Population update | 120.94 | 105.21 | 226.09 | 327.42 |
+| Population stale | 97.14 | 85.69 | 181.39 | 256.44 |
+| Contention source create | 66.13 | 57.60 | 122.21 | 173.16 |
+| Contention PATCH A | 78.46 | 68.50 | 138.57 | 229.25 |
+| Contention PATCH B | 83.68 | 73.75 | 145.76 | 234.58 |
+| Contention read | 39.16 | 34.76 | 75.18 | 121.68 |
+
+Each named operation has 1,595 duration samples; the overall mean additionally
+includes the single login request. A and B each mix the winning and losing PATCH
+responses, so their averages are not separate winner and loser measurements.
+
+### Bottleneck analysis
+
+No component was established as the bottleneck. Population create and update
+were the slowest measured operation categories by average and p95 in this run;
+that observation alone does not identify their cause. The paired PATCHes target
+the same Source with one observed version, but concurrent dispatch and expected
+409s do not prove a PostgreSQL lock wait. Mutations use database transactions and
+audit inserts; their individual costs and transaction duration were not timed.
+The run did not record pool acquisition or occupancy, PostgreSQL wait events,
+per-container CPU or memory utilization, or per-request Redis timings. Redis was
+present, but rate limiting was disabled; no Redis bottleneck can be inferred.
+
+To investigate further, repeat controlled isolated runs at several VU levels with
+per-operation and transaction traces, Prisma pool acquisition/occupancy, PostgreSQL
+`pg_stat_activity` wait events and lock durations, query timings, and app/database
+CPU and memory. Compare audit insertion time and paths under the same workload;
+do not remove required audit behavior from a production path. Such a run requires
+separate authorization and remains an investigation, not a recovered result.
 
 In the comparison measurement, Source CREATE, Source UPDATE, Population CREATE,
 Population UPDATE, contention CREATE and winning contention UPDATE each had

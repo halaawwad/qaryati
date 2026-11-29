@@ -1,6 +1,6 @@
 # Village search performance
 
-This page records how the village list search (`GET /api/v1/villages?search=`) was measured under load, what was slow, and what fixed it. It covers the read path only. The write scenario is written but not run yet (see [Write scenario](#write-scenario)).
+This page records the village list search (`GET /api/v1/villages?search=`) measurements and the completed [Village write scenario](#write-scenario). A separate isolated [Source and Population write scenario](#source-and-population-write-scenario) has also been measured.
 
 **Summary:** with 20,014 villages and 26,068 alternate names, the median request went from 908 ms to 176 ms and throughput from 22.7 to 108.7 requests per second, with no errors and identical search results. Trigram indexes alone gave a modest gain; the search query also had to be rewritten as a `UNION` before Postgres would use them for `villages`.
 
@@ -123,6 +123,16 @@ The obvious way to write the fix is `ILIKE ... ESCAPE '\'`. It is not used, beca
 | `الزيتون`, bound parameter | 270.3 ms, sequential scan | 129.4 ms, `BitmapOr` |
 
 The clause costs 190 to 270 ms in every case; without it a selective term takes 8 to 13 ms and a common one 110 to 130 ms. With the clause the estimated cost of an index scan is much higher (about 320, against 21 to 53 without it) and the planner chooses the sequential scan; that is what the plans show, not an analysis of the planner's internals. The results are the same either way (`bei_` finds 0 villages, `beit` finds 1,993). The plans and timings are in [the EXPLAIN file](../k6/results/2026-11-23-explain-escape-clause.txt). The comment on `escapeLikePattern` says not to add the clause back without measuring again.
+
+## Source and Population write scenario
+
+The separate [isolated Source and Population workload](../k6/write-performance/README.md) was measured on 2026-11-26 against baseline `efa86e0`, before later Source hardening, Source verification/rejection, Population review and Change Request features. It creates and updates Sources and Population records, deliberately sends stale updates, and batches two PATCH requests against one Source. It does not exercise Source review or Change Request approval. Rate limiting was disabled in the isolated application.
+
+In the 20-VU, 60-second comparison measurement, 1,595 iterations completed with none interrupted. Across 15,951 HTTP requests, including one setup login, throughput was 262.20 requests/s and average `http_req_duration` was **82.48 ms** (82.483849296784 ms unrounded); p50/p95/p99 were 70.28/170.52/277.18 ms. The recovered measurement summary and event stream agree on the mean and sample count. The run recorded 9,570 successful mutations and 9,570 matching audits.
+
+Native k6 `http_req_failed` was **0 / 15,951 (0%)**; the workload marks expected 409s as expected responses. Its mutation-specific unexpected-response counter was **0 / 14,355 (0%)**, and **0 / 15,950 checks** failed. There were 4,785 expected conflicts: 3,190 stale updates and 1,595 losing concurrent PATCHes, or 29.998% of all requests and 33.333% of mutation attempts. The summary did not report dropped iterations. The run's expected conflicts do not establish lock contention.
+
+Population create and update had the highest observed operation averages, 142.01 and 120.94 ms respectively, but the run did not measure PostgreSQL wait events, transaction duration, Prisma pool usage, per-container resource utilization, or audit insertion time. No component is established as the bottleneck. The workload, environment, per-operation statistics, audit reconciliation, and suggested instrumentation are documented in its [README](../k6/write-performance/README.md).
 
 ## Write scenario
 
