@@ -1,7 +1,7 @@
 # Architecture
 
 Qaryati is a **modular monolith**: one Node.js + Express + TypeScript service, split into feature modules that each own their routes, logic and data access ([ADR 0003](adr/0003-modular-monolith.md)).
-It runs with PostgreSQL and Redis through Docker Compose. Database tables are described in [erd.md](erd.md).
+It runs with PostgreSQL and Redis through Docker Compose. Database tables are described in [erd.md](erd.md), and the internal engineering choices (caching, logging, configuration, testing, transactions) in [engineering-decisions.md](engineering-decisions.md).
 
 This page describes `main` on 2026-11-29, including content verification (PR #61). Items marked *planned* are agreed in the team guide but not built yet.
 

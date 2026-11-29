@@ -34,6 +34,28 @@ JavaScript/Node.js and Express.
   Docker Compose for app + PostgreSQL + Redis with health checks. Migrations
   are applied before the app starts; if they fail, the app does not start.
 
+## How the stack supports the required qualities
+- **Maintainability:** one language (TypeScript) across all modules, strict
+  typing, and zod schemas that are both the validation and the type, so a
+  changed contract fails at compile time instead of in production. Prisma
+  migrations keep every schema change versioned and reviewable in Git.
+- **Security:** mature, widely used libraries for each concern (bcryptjs,
+  jsonwebtoken, helmet, express-rate-limit); Prisma and tagged `$queryRaw`
+  templates always bind parameters, which rules out SQL injection; all
+  configuration is validated at startup (see `docs/security.md`).
+- **Testability:** an Express app is a plain function, so `createApp()` can be
+  tested in-process with supertest; vitest mocks the Prisma and Redis modules
+  for fast unit tests, and the same code runs against a real PostgreSQL in the
+  integration tests.
+- **Scalability:** the API is stateless (JWT access tokens; rate-limit counters
+  and the geo cache in Redis), so more app instances can run behind a load
+  balancer without code changes. PostgreSQL features (partial and trigram
+  indexes) handle the data rules and the search load measured with k6.
+- **Development efficiency:** the team already knows JavaScript and Express,
+  so four people could build modules in parallel from the first week; Prisma's
+  generated client and Docker Compose give every member the same database
+  and setup with one command.
+
 ## Alternatives considered
 - **Spring Boot:** mature and well structured, but slower to deliver for a
   team whose experience is mainly in JavaScript.
