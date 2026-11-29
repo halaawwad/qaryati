@@ -29,6 +29,7 @@ export interface FacilitiesListParams {
 export interface FacilitiesRepository {
   findForWrite(id: string, client: Prisma.TransactionClient): Promise<FacilityWriteRecord | null>;
   lock(id: string, client: Prisma.TransactionClient): Promise<void>;
+  reviewIfVersion(id: string, version: number, status: 'VERIFIED' | 'REJECTED', actorId: string, client: Prisma.TransactionClient): Promise<number>;
   updateIfVersion(id: string, input: UpdateFacilityInput, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   softDelete(id: string, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   transaction<T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -96,6 +97,13 @@ export const facilitiesRepository: FacilitiesRepository = {
   },
   async lock(id, client) {
     await client.$queryRaw`SELECT id FROM facilities WHERE id = ${id}::uuid FOR UPDATE`;
+  },
+  async reviewIfVersion(id, version, status, actorId, client) {
+    const result = await client.facility.updateMany({
+      where: { ...activeFacility, id, version },
+      data: { verificationStatus: status, updatedById: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   },
   async updateIfVersion(id, input, actorId, client) {
     const { version, ...changes } = input;

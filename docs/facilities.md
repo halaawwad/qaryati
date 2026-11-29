@@ -92,3 +92,26 @@ The ordinary suite excludes `.integration.ts` files; the runner selects only Fac
 and does not execute the older integration suites that target fixed local databases.
 
 Validate OpenAPI with `npm.cmd exec --yes --package=@apidevtools/swagger-cli -- swagger-cli validate docs/openapi/facilities.yaml`.
+
+## Verification and rejection
+
+REVIEWER and ADMIN can POST to `/api/v1/facilities/:id/verify` or
+`/api/v1/facilities/:id/reject` with only `{ "version": 1 }` (the current version).
+Both return HTTP 200 with the existing `{ data: ... }` public representation.
+All current states can transition to VERIFIED or REJECTED. Following Villages,
+repeated reviews also increment the version and create exactly one VERIFY/REJECT
+audit; Population's same-status no-op is intentionally not used. Stale versions
+return 409 VERSION_CONFLICT. Version must be an integer from 1 through 2147483646.
+
+The service locks the active village before the content row, then conditionally
+updates the matching version, updatedById and updatedAt and records before/after
+snapshots in the same transaction. Audit failure rolls everything back. Missing or
+deleted content/parents return 404; missing/invalid authentication returns 401 and
+EDITOR receives 403. Other content fields and existing CRUD behavior are preserved.
+There is no response cache for this module to invalidate; reads immediately use
+the committed database state. No Geo lookup or source mutation is performed.
+
+Run `node scripts/test-facilities-integration.mjs` for disposable PostgreSQL/Redis
+verification, rejection, repeat/transition, rollback and concurrent-review tests.
+The runner uses synthetic data, random localhost ports and ownership-checked
+cleanup; it does not use the normal database or Compose volumes.

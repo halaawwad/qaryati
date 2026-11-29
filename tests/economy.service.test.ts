@@ -18,6 +18,7 @@ describe('EconomyService', () => {
   const repo = {
     findForWrite: vi.fn<EconomyRepository['findForWrite']>(),
     lock: vi.fn<EconomyRepository['lock']>(),
+    reviewIfVersion: vi.fn<EconomyRepository['reviewIfVersion']>(),
     updateIfVersion: vi.fn<EconomyRepository['updateIfVersion']>(),
     softDelete: vi.fn<EconomyRepository['softDelete']>(),
     transaction: vi.fn<EconomyRepository['transaction']>(),

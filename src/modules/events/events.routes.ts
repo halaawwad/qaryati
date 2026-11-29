@@ -3,7 +3,7 @@ import { validate } from '../../shared/middlewares/validate.js';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
 import * as controller from './events.controller.js';
-import { createEventSchema, updateEventSchema, eventParamsSchema, listEventsQuerySchema, villageEventsParamsSchema } from './events.schemas.js';
+import { reviewEventSchema, createEventSchema, updateEventSchema, eventParamsSchema, listEventsQuerySchema, villageEventsParamsSchema } from './events.schemas.js';
 
 export const villageEventsRouter = Router({ mergeParams: true });
 export const eventsRouter = Router();
@@ -22,3 +22,9 @@ villageEventsRouter.get(
 );
 
 eventsRouter.get('/:id', validate({ params: eventParamsSchema }), controller.getById);
+
+eventsRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: eventParamsSchema, body: reviewEventSchema }), controller.verify);
+
+eventsRouter.post('/:id/reject', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: eventParamsSchema, body: reviewEventSchema }), controller.reject);

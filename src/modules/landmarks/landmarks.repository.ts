@@ -31,6 +31,7 @@ export interface LandmarkListParams {
 export interface LandmarkRepository {
   lock(id: string, client: Prisma.TransactionClient): Promise<void>;
   findForWrite(id: string, client: Prisma.TransactionClient): Promise<LandmarkWriteRecord | null>;
+  reviewIfVersion(id: string, version: number, status: 'VERIFIED' | 'REJECTED', actorId: string, client: Prisma.TransactionClient): Promise<number>;
   updateIfVersion(id: string, input: UpdateLandmarkInput, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   softDelete(id: string, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   transaction<T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -110,6 +111,13 @@ export const landmarkRepository: LandmarkRepository = {
       select: { ...landmarkSelect, createdById: true, updatedById: true, deletedAt: true },
     });
     return row ? { ...toLandmark(row), createdById: row.createdById, updatedById: row.updatedById, deletedAt: row.deletedAt } : null;
+  },
+  async reviewIfVersion(id, version, status, actorId, client) {
+    const result = await client.landmark.updateMany({
+      where: { ...activeLandmark, id, version },
+      data: { verificationStatus: status, updatedById: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   },
   async updateIfVersion(id, input, actorId, client) {
     const { version, ...changes } = input;

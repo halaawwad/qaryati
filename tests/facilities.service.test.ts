@@ -19,6 +19,7 @@ describe('FacilitiesService', () => {
   const repo = {
     findForWrite: vi.fn<FacilitiesRepository['findForWrite']>(),
     lock: vi.fn<FacilitiesRepository['lock']>(),
+    reviewIfVersion: vi.fn<FacilitiesRepository['reviewIfVersion']>(),
     updateIfVersion: vi.fn<FacilitiesRepository['updateIfVersion']>(),
     softDelete: vi.fn<FacilitiesRepository['softDelete']>(),
     transaction: vi.fn<FacilitiesRepository['transaction']>(),

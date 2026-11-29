@@ -79,3 +79,9 @@ export type FacilitiesParams = z.infer<typeof facilitiesParamsSchema>;
 export type ListFacilitiesQuery = z.infer<typeof listFacilitiesQuerySchema>;
 export type FacilitySortField = (typeof FACILITY_SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
+
+// Reviews accept only the optimistic-locking precondition.
+export const reviewFacilitySchema = z.strictObject({
+  version: z.number().int().positive().max(2147483646),
+});
+export type ReviewFacilityInput = z.infer<typeof reviewFacilitySchema>;

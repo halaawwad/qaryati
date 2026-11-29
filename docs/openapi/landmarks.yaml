@@ -232,6 +232,332 @@ paths:
         "404": { $ref: "#/components/responses/LandmarkNotFound" }
         "429": { $ref: "#/components/responses/ContentTooManyRequests" }
         "500": { $ref: "#/components/responses/ContentInternalError" }
+  '/api/v1/landmarks/{id}/verify':
+    post:
+      tags:
+        - Landmarks
+      operationId: verifyLandmark
+      summary: Verify Landmark
+      description: >-
+        Only REVIEWER and ADMIN may set VERIFIED. Body contains only the current version. PENDING,
+        VERIFIED and REJECTED records may transition to this status. Following Villages (not
+        Population), repeating the current status still increments the version and writes one VERIFY
+        audit. Stale repeats return 409. The existing content, source and creator are preserved;
+        updatedById and updatedAt change. No separate verifiedById/verifiedAt fields exist for this
+        resource. Parent/row locks, a conditional version update and audit insertion share one
+        transaction. Returns the existing public data envelope. Authentication and role checks precede
+        route validation; JSON parsing can return 400/413 earlier.
+      security:
+        - LandmarkBearerAuth: []
+      x-allowed-roles:
+        - REVIEWER
+        - ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewLandmarkRequest'
+            example:
+              version: 1
+      responses:
+        '200':
+          description: 'Reviewed record with status VERIFIED, incremented version and updated timestamp.'
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: Request correlation ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandmarkResponse'
+              example:
+                data:
+                  id: 22222222-2222-4222-8222-222222222222
+                  villageId: 11111111-1111-4111-8111-111111111111
+                  nameAr: عين البلد
+                  nameEn: null
+                  landmarkType: SPRING
+                  description: null
+                  latitude: null
+                  longitude: null
+                  sourceId: null
+                  verificationStatus: VERIFIED
+                  version: 2
+                  createdAt: '2026-10-10T00:00:00.000Z'
+                  updatedAt: '2026-11-29T12:00:00.000Z'
+        '400':
+          description: >-
+            VALIDATION_ERROR: Invalid UUID; missing, non-integer, non-positive or excessive version;
+            unknown body fields. Malformed JSON uses INVALID_JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: >-
+                    Invalid UUID; missing, non-integer, non-positive or excessive version; unknown
+                    body fields. Malformed JSON uses INVALID_JSON.
+                  details: []
+                  requestId: review-example
+        '401':
+          description: 'UNAUTHORIZED: Missing, invalid, expired or unsupported-role bearer token.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: UNAUTHORIZED
+                  message: 'Missing, invalid, expired or unsupported-role bearer token.'
+                  details: []
+                  requestId: review-example
+        '403':
+          description: 'FORBIDDEN: EDITOR cannot verify or reject. Only REVIEWER and ADMIN are allowed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: EDITOR cannot verify or reject. Only REVIEWER and ADMIN are allowed.
+                  details: []
+                  requestId: review-example
+        '404':
+          description: 'NOT_FOUND: Content is missing, soft-deleted, or belongs to a deleted village.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: 'Content is missing, soft-deleted, or belongs to a deleted village.'
+                  details: []
+                  requestId: review-example
+        '409':
+          description: >-
+            VERSION_CONFLICT: Supplied version is stale, including a concurrent write that won first.
+            No mutation or audit is committed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: VERSION_CONFLICT
+                  message: >-
+                    Supplied version is stale, including a concurrent write that won first. No
+                    mutation or audit is committed.
+                  details: []
+                  requestId: review-example
+        '413':
+          description: 'PAYLOAD_TOO_LARGE: JSON body exceeds the global 1 MB limit.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: PAYLOAD_TOO_LARGE
+                  message: JSON body exceeds the global 1 MB limit.
+                  details: []
+                  requestId: review-example
+        '429':
+          description: 'TOO_MANY_REQUESTS: Global rate limit exceeded.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: TOO_MANY_REQUESTS
+                  message: Global rate limit exceeded.
+                  details: []
+                  requestId: review-example
+        '500':
+          description: >-
+            INTERNAL_ERROR: Unexpected database or audit failure. The entire review transaction rolls
+            back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Unexpected database or audit failure. The entire review transaction rolls back.
+                  details: []
+                  requestId: review-example
+  '/api/v1/landmarks/{id}/reject':
+    post:
+      tags:
+        - Landmarks
+      operationId: rejectLandmark
+      summary: Reject Landmark
+      description: >-
+        Only REVIEWER and ADMIN may set REJECTED. Body contains only the current version. PENDING,
+        VERIFIED and REJECTED records may transition to this status. Following Villages (not
+        Population), repeating the current status still increments the version and writes one REJECT
+        audit. Stale repeats return 409. The existing content, source and creator are preserved;
+        updatedById and updatedAt change. No separate verifiedById/verifiedAt fields exist for this
+        resource. Parent/row locks, a conditional version update and audit insertion share one
+        transaction. Returns the existing public data envelope. Authentication and role checks precede
+        route validation; JSON parsing can return 400/413 earlier.
+      security:
+        - LandmarkBearerAuth: []
+      x-allowed-roles:
+        - REVIEWER
+        - ADMIN
+      parameters:
+        - $ref: '#/components/parameters/ContentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewLandmarkRequest'
+            example:
+              version: 1
+      responses:
+        '200':
+          description: 'Reviewed record with status REJECTED, incremented version and updated timestamp.'
+          headers:
+            X-Request-Id:
+              schema:
+                type: string
+              description: Request correlation ID.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LandmarkResponse'
+              example:
+                data:
+                  id: 22222222-2222-4222-8222-222222222222
+                  villageId: 11111111-1111-4111-8111-111111111111
+                  nameAr: عين البلد
+                  nameEn: null
+                  landmarkType: SPRING
+                  description: null
+                  latitude: null
+                  longitude: null
+                  sourceId: null
+                  verificationStatus: REJECTED
+                  version: 2
+                  createdAt: '2026-10-10T00:00:00.000Z'
+                  updatedAt: '2026-11-29T12:00:00.000Z'
+        '400':
+          description: >-
+            VALIDATION_ERROR: Invalid UUID; missing, non-integer, non-positive or excessive version;
+            unknown body fields. Malformed JSON uses INVALID_JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: VALIDATION_ERROR
+                  message: >-
+                    Invalid UUID; missing, non-integer, non-positive or excessive version; unknown
+                    body fields. Malformed JSON uses INVALID_JSON.
+                  details: []
+                  requestId: review-example
+        '401':
+          description: 'UNAUTHORIZED: Missing, invalid, expired or unsupported-role bearer token.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: UNAUTHORIZED
+                  message: 'Missing, invalid, expired or unsupported-role bearer token.'
+                  details: []
+                  requestId: review-example
+        '403':
+          description: 'FORBIDDEN: EDITOR cannot verify or reject. Only REVIEWER and ADMIN are allowed.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: FORBIDDEN
+                  message: EDITOR cannot verify or reject. Only REVIEWER and ADMIN are allowed.
+                  details: []
+                  requestId: review-example
+        '404':
+          description: 'NOT_FOUND: Content is missing, soft-deleted, or belongs to a deleted village.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: NOT_FOUND
+                  message: 'Content is missing, soft-deleted, or belongs to a deleted village.'
+                  details: []
+                  requestId: review-example
+        '409':
+          description: >-
+            VERSION_CONFLICT: Supplied version is stale, including a concurrent write that won first.
+            No mutation or audit is committed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: VERSION_CONFLICT
+                  message: >-
+                    Supplied version is stale, including a concurrent write that won first. No
+                    mutation or audit is committed.
+                  details: []
+                  requestId: review-example
+        '413':
+          description: 'PAYLOAD_TOO_LARGE: JSON body exceeds the global 1 MB limit.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: PAYLOAD_TOO_LARGE
+                  message: JSON body exceeds the global 1 MB limit.
+                  details: []
+                  requestId: review-example
+        '429':
+          description: 'TOO_MANY_REQUESTS: Global rate limit exceeded.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: TOO_MANY_REQUESTS
+                  message: Global rate limit exceeded.
+                  details: []
+                  requestId: review-example
+        '500':
+          description: >-
+            INTERNAL_ERROR: Unexpected database or audit failure. The entire review transaction rolls
+            back.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContentErrorResponse'
+              example:
+                error:
+                  code: INTERNAL_ERROR
+                  message: Unexpected database or audit failure. The entire review transaction rolls back.
+                  details: []
+                  requestId: review-example
 components:
   parameters:
     ContentVillageId:
@@ -274,6 +600,7 @@ components:
         enum: ["asc", "desc"]
         default: "asc"
   schemas:
+    ReviewLandmarkRequest: {"type":"object","additionalProperties":false,"required":["version"],"properties":{"version":{"type":"integer","minimum":1,"maximum":2147483646,"description":"Current version read from the resource; reserves room for one PostgreSQL Int increment."}},"example":{"version":1}}
     UpdateLandmarkRequest:
       type: object
       additionalProperties: false

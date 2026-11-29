@@ -60,3 +60,9 @@ export type EconomyParams = z.infer<typeof economyParamsSchema>;
 export type ListEconomyQuery = z.infer<typeof listEconomyQuerySchema>;
 export type EconomySortField = (typeof ECONOMY_SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
+
+// Reviews accept only the optimistic-locking precondition.
+export const reviewEconomySchema = z.strictObject({
+  version: z.number().int().positive().max(2147483646),
+});
+export type ReviewEconomyInput = z.infer<typeof reviewEconomySchema>;

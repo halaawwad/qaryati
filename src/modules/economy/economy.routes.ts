@@ -3,7 +3,7 @@ import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
 import { validate } from '../../shared/middlewares/validate.js';
 import * as controller from './economy.controller.js';
-import { createEconomySchema, updateEconomySchema, economyParamsSchema, listEconomyQuerySchema, villageEconomyParamsSchema } from './economy.schemas.js';
+import { reviewEconomySchema, createEconomySchema, updateEconomySchema, economyParamsSchema, listEconomyQuerySchema, villageEconomyParamsSchema } from './economy.schemas.js';
 
 export const villageEconomyRouter = Router({ mergeParams: true });
 export const economyRouter = Router();
@@ -27,3 +27,9 @@ economyRouter.patch('/:id', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADM
   validate({ params: economyParamsSchema, body: updateEconomySchema }), controller.update);
 economyRouter.delete('/:id', authenticate, requireRole('ADMIN'),
   validate({ params: economyParamsSchema }), controller.remove);
+
+economyRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: economyParamsSchema, body: reviewEconomySchema }), controller.verify);
+
+economyRouter.post('/:id/reject', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: economyParamsSchema, body: reviewEconomySchema }), controller.reject);

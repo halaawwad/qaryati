@@ -5,7 +5,7 @@ import { recordAudit } from '../audit/audit.service.js';
 import { sourceService } from '../sources/sources.service.js';
 import { villageService } from '../villages/villages.service.js';
 import { economyRepository, type EconomyCreateContext, type EconomyDetails, type EconomyRepository } from './economy.repository.js';
-import type { CreateEconomyInput, UpdateEconomyInput, ListEconomyQuery } from './economy.schemas.js';
+import type { ReviewEconomyInput, CreateEconomyInput, UpdateEconomyInput, ListEconomyQuery } from './economy.schemas.js';
 
 export interface EconomyWriteContext extends EconomyCreateContext { role: Role }
 const versionConflict = (version: number) => new AppError(409, 'VERSION_CONFLICT', 'The economic activity was changed by someone else; reload it and retry', [
@@ -25,6 +25,35 @@ export interface EconomyListResult {
 
 export class EconomyService {
   constructor(private readonly repository: EconomyRepository = economyRepository) {}
+
+  async review(id: string, input: ReviewEconomyInput, target: 'VERIFIED' | 'REJECTED', context: EconomyWriteContext): Promise<EconomyDetails> {
+    if (context.role !== 'REVIEWER' && context.role !== 'ADMIN') throw new ForbiddenError();
+    return this.repository.transaction(async client => {
+      const initial = await this.repository.findForWrite(id, client);
+      if (!initial || initial.deletedAt) throw new NotFoundError('Economic activity not found');
+      // Lock parent before child, matching deletion and dependent-write lock order.
+      await villageService.ensureExists(initial.villageId, client);
+      await this.repository.lock(id, client);
+      const before = await this.repository.findForWrite(id, client);
+      if (!before || before.deletedAt) throw new NotFoundError('Economic activity not found');
+      if (before.version !== input.version) throw versionConflict(before.version);
+      // Follow Villages: repeated review is a versioned, audited operation too.
+      if (!await this.repository.reviewIfVersion(id, input.version, target, context.actorId, client)) {
+        const current = await this.repository.findForWrite(id, client);
+        if (!current || current.deletedAt) throw new NotFoundError('Economic activity not found');
+        throw versionConflict(current.version);
+      }
+      const after = await this.repository.findForWrite(id, client);
+      if (!after) throw new NotFoundError('Economic activity not found');
+      await recordAudit({ entityType: 'EconomicActivity', entityId: id,
+        action: target === 'VERIFIED' ? AuditAction.VERIFY : AuditAction.REJECT,
+        actorId: context.actorId, requestId: context.requestId,
+        before: { ...snapshot(before), updatedById: before.updatedById },
+        after: { ...snapshot(after), updatedById: after.updatedById } }, client);
+      const { createdById: _creator, updatedById: _updater, deletedAt: _deleted, ...result } = after;
+      return result;
+    });
+  }
 
   async update(id: string, input: UpdateEconomyInput, context: EconomyWriteContext): Promise<EconomyDetails> {
     return this.repository.transaction(async client => {
