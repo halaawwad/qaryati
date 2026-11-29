@@ -66,4 +66,4 @@ Before the warm-up, `measure.sh` samples the machine for 30 s. If the average CP
 ## Notes
 
 - `explain.py` changes a Postgres setting (`log_statement`) for a few seconds and resets it afterwards. Use it only against the local database.
-- The write scenario, [`k6/village-writes.js`](../village-writes.js), is not run by these tools yet; see the last section of `docs/performance.md`.
+- The Village write scenario, [`k6/village-writes.js`](../village-writes.js), was run using these tools; see the [Village write results](../../docs/performance.md#write-scenario).
