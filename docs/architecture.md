@@ -3,7 +3,7 @@
 Qaryati is a **modular monolith**: one Node.js + Express + TypeScript service, split into feature modules that each own their routes, logic and data access ([ADR 0003](adr/0003-modular-monolith.md)).
 It runs with PostgreSQL and Redis through Docker Compose. Database tables are described in [erd.md](erd.md).
 
-This page describes `main` on 2026-11-29 (`faeadaf`) together with content verification from PR #61. Items marked *planned* are agreed in the team guide but not built yet.
+This page describes `main` on 2026-11-29, including content verification (PR #61). Items marked *planned* are agreed in the team guide but not built yet.
 
 ## 1. System context
 
@@ -199,4 +199,4 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 - `helmet` security headers, configurable CORS, `x-powered-by` disabled, 1 MB body limit.
 - Rate limits stored in Redis: a global API limit plus stricter limits on login, register and refresh. `/health` is not limited. Limits and windows are set with the `*RATE_LIMIT*` variables; see [security.md](security.md#rate-limiting).
 - The API itself serves plain HTTP on port 3000. In a deployment, HTTPS is expected to be terminated by a reverse proxy in front of it; set `TRUST_PROXY=true` only in that case so rate limits use the real client IP.
-- Server errors return a generic message; details stay in the logs. The `Authorization` header is redacted from logs. The full review is in [security.md](security.md).
+- Server errors return a generic message; details stay in the logs. The `Authorization`, `Cookie` and `Set-Cookie` headers are redacted from logs. The full review is in [security.md](security.md).
