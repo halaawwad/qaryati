@@ -21,7 +21,7 @@ Each item lists what is in place, or a finding with its risk and the recommended
 | HTTP headers | `helmet()` defaults (CSP, `X-Content-Type-Options: nosniff`, `X-Frame-Options`, HSTS, ...); `X-Powered-By` disabled | `app.ts` |
 | Request size | JSON bodies limited to 1 MB (`413 PAYLOAD_TOO_LARGE`) | `app.ts` |
 | Error responses | Unexpected errors return a generic `500 INTERNAL_ERROR`; stack traces only when `NODE_ENV=development` | `errorHandler.ts` |
-| Logging | `Authorization` header redacted; request bodies (passwords, refresh tokens) are not logged; request logs carry the request ID | `app.ts` |
+| Logging | `Authorization`, `Cookie` and `Set-Cookie` headers redacted in request logs; request bodies (passwords, refresh tokens) are not logged; request logs carry the request ID | `app.ts` |
 | Rate limiting | Global, login, register and refresh limits (details below) | `rateLimit.ts` |
 | Secrets in Git | `.env` is git-ignored and has never been committed; `.env.example` holds placeholders only | `.gitignore` |
 | Container | Multi-stage build; runtime has production dependencies only and runs as the non-root `node` user | `Dockerfile` |
@@ -38,6 +38,7 @@ Each item lists what is in place, or a finding with its risk and the recommended
 | 5 | Low | `jwt.verify` does not pin the algorithm. `jsonwebtoken` 9 already rejects `none` and only allows HMAC algorithms for a string secret. | `jwt.verify` now passes `{ algorithms: ['HS256'] }`; tokens signed with HS384 or HS512 are rejected. | Fixed |
 | 6 | Low | Passwords have a minimum length (8) but no maximum. bcrypt only uses the first 72 bytes, so two long passwords that share those bytes are treated as equal. | Registration now rejects passwords over 72 bytes (UTF-8, so Arabic letters count as 2 bytes). Login is unchanged so existing accounts still work. | Fixed |
 | 7 | Accepted | Access tokens are stateless. After an admin deactivates a user or changes their role, the old access token keeps working until it expires (at most 15 minutes). Refresh already checks `isActive`. | Keep the 15 minute lifetime short. Checking the user on every request would add a database query to every protected call. | Accepted |
+| 8 | Low | Found in the 2026-11-29 project audit. Request logs printed the `Cookie` header in full. The base logger redacts it, but `pino-http` in `app.ts` passed its own `redact` list (only `Authorization`), which replaces the base list for request logs. The API does not use cookies, but a browser can send cookies for `localhost` from other apps. | `app.ts` now redacts `req.headers.cookie` and `res.headers["set-cookie"]` as well; `tests/requestLogging.test.ts` checks the logged output. | Fixed |
 
 Re-run this review before each release and when authentication, the Docker setup or `.env` handling changes.
 
