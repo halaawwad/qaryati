@@ -152,13 +152,13 @@ Which routes need a token:
 - **Public:** all content reads (villages, governorates, sources, population records, events, landmarks, heritage, economy, facilities), `/health`, and `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`.
 - **Signed in:** `GET /auth/me`, and every create / update on content (`EDITOR`, `REVIEWER`, `ADMIN`). `GET /change-requests` and `GET /change-requests/:id` are open to all three roles; an `EDITOR` only sees their own requests.
 - **`EDITOR` only:** `POST /change-requests` and `POST /change-requests/:id/withdraw` (own requests only).
-- **`REVIEWER` and `ADMIN`:** `POST .../:id/verify` and `.../:id/reject` on villages, population records, events, landmarks, heritage, economy and facilities; `POST /population-records/:id/preferred`; `POST /change-requests/:id/approve` and `/reject`; `GET /villages/:id/geo-candidates` and `POST /villages/:id/geo-enrichment`.
+- **`REVIEWER` and `ADMIN`:** `POST .../:id/verify` and `.../:id/reject` on villages, sources, population records, events, landmarks, heritage, economy and facilities; `POST /population-records/:id/preferred`; `POST /change-requests/:id/approve` and `/reject`; `GET /villages/:id/geo-candidates` and `POST /villages/:id/geo-enrichment`.
 - **`ADMIN` only:** `GET /users`, `GET /users/:id`, `PATCH /users/:id/role`, `PATCH /users/:id/status`, and deletes.
 
 Audit: these writes add an audit row in the same transaction as the change, so both succeed or fail together:
 - villages: create, update, delete, verify, reject, and geo enrichment (`after.source = 'geo-enrichment'`)
 - village relations: alternate names (add, update, delete) and nearby places (add, delete)
-- sources: create, update, delete
+- sources: create, update, delete, verify, reject
 - population records: create, update, delete, verify, reject, and choosing the preferred record
 - events, landmarks, heritage, economy and facilities: create, update, delete, verify, reject
 - change requests: submit, approve, reject and withdraw; approving also writes an `UPDATE` row for the changed population record
@@ -178,7 +178,7 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 | Request ID | `X-Request-Id` header on every response; also in logs and audit rows |
 | Health | `GET /api/v1/health` returns `200` or `503` with `db` and `redis` status |
 | Roles | Visitor reads; `EDITOR` adds (as `PENDING`); `REVIEWER` verifies or rejects; `ADMIN` also deletes and manages users. The full matrix is in the team guide |
-| Conflicts | Endpoints that implement optimistic locking require the version the client read and return `409` when it is stale. Body field `version`: village update / verify / reject, alternate-name update, and update / verify / reject on events, landmarks, heritage, economy and facilities. Body field `expectedVersion`: sources update / delete, population update / verify / reject / preferred, and geo enrichment. Change requests store `baseVersion`, and approval fails if the record changed since. These writes increment `version`. Deletes other than sources, and nearby-place writes, neither check nor increment it |
+| Conflicts | Endpoints that implement optimistic locking require the version the client read and return `409` when it is stale. Body field `version`: village update / verify / reject, alternate-name update, and update / verify / reject on events, landmarks, heritage, economy and facilities. Body field `expectedVersion`: sources update / delete / verify / reject, population update / verify / reject / preferred, and geo enrichment. Change requests store `baseVersion`, and approval fails if the record changed since. These writes increment `version`. Deletes other than sources, and nearby-place writes, neither check nor increment it |
 
 ### Merged vs planned workflows
 
@@ -187,7 +187,7 @@ Auth actions (register, login, refresh, logout) do not write audit rows.
 | Content creation (`PENDING`) with audit | villages, alternate names, sources, population, events, landmarks, heritage, economy, facilities | — |
 | Nearby places (no `verification_status`, so never `PENDING`) | Add with audit; ADMIN delete is a hard delete with audit | — |
 | Update with role rules (an `EDITOR` cannot edit reviewed records directly: `403 CHANGE_REQUEST_REQUIRED` on villages and the five content modules, `403` on population) | all content modules | — |
-| Verify / reject endpoints | villages, population, events, landmarks, heritage, economy, facilities | — |
+| Verify / reject endpoints | villages, sources, population, events, landmarks, heritage, economy, facilities | — |
 | Geo enrichment | `GET /villages/:id/geo-candidates` and `POST /villages/:id/geo-enrichment` (a reviewer confirms the candidate; off by default) | — |
 | Population records (multiple sources per year) | Create, read, update, delete; `needs_review` is set when a value differs by more than 50% from the latest `VERIFIED` record, and cleared on verify | — |
 | Choosing the preferred population record | `POST /population-records/:id/preferred`; lists return only preferred records unless `includeAll=true` | — |
