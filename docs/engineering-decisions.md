@@ -1,0 +1,89 @@
+# Engineering decisions
+
+This page collects the internal engineering choices the course leaves to the team. Each section says what we chose and why, and links to the detailed page or ADR.
+
+| Topic | Section |
+|---|---|
+| Module boundaries and architecture style | [1](#1-module-boundaries-and-architecture) |
+| DTOs, mapping, validation and errors | [2](#2-dtos-mapping-validation-and-errors) |
+| Transactions and consistency | [3](#3-transactions-and-consistency) |
+| Indexing and query optimisation | [4](#4-indexing-and-query-optimisation) |
+| Caching | [5](#5-caching) |
+| Logging and request tracing | [6](#6-logging-and-request-tracing) |
+| Configuration and environments | [7](#7-configuration-and-environments) |
+| Testing | [8](#8-testing) |
+| Security configuration | [9](#9-security-configuration) |
+
+## 1. Module boundaries and architecture
+
+- **Style:** a modular monolith. One deployable Express service, split into feature modules (`auth`, `users`, `villages`, `sources`, `population`, `change-requests`, `events`, `landmarks`, `heritage`, `economy`, `facilities`). Microservices, a single unmodular layered app, and full hexagonal modules were considered and rejected in [ADR 0003](adr/0003-modular-monolith.md).
+- **Inside a module:** `routes → controller → service → repository`. Controllers only handle HTTP; business rules live in services, so they can be unit tested with a mocked repository; repositories are the only layer that talks to Prisma.
+- **Dependency direction:** a module reaches another module only through that module's service (for example `villageService.ensureExists`), never its repository. Shared infrastructure lives in `src/shared`, and external providers live in `src/integrations`, behind an interface (see [geo-integration.md](geo-integration.md)).
+- Diagrams and the list of cross-module calls: [architecture.md](architecture.md).
+
+## 2. DTOs, mapping, validation and errors
+
+- **Request DTOs** are zod schemas in each module's `*.schemas.ts`. The same schema validates the request and gives the TypeScript type (`z.infer`), so the two cannot drift apart.
+- **Validation** runs in the `validate({ params, query, body })` middleware before the controller. Invalid input returns `400 VALIDATION_ERROR` with one `{ field, message }` entry per problem. Write bodies that must not carry unknown fields use `z.strictObject`.
+- **Response mapping** happens in the repository or service: rows are mapped to public shapes (for example `PublicUser` has no `passwordHash`, and internal fields such as `createdById` and `deletedAt` are removed before content is returned).
+- **One error format** for the whole API: `{ "error": { code, message, details, requestId } }`. Services throw typed errors (`AppError`, `NotFoundError`, `ForbiddenError`, ...); the single `errorHandler` turns them, plus body-parser errors (`INVALID_JSON`, `PAYLOAD_TOO_LARGE`), into that format. Unexpected errors become a generic `500 INTERNAL_ERROR`; the stack trace is only included when `NODE_ENV=development`.
+
+## 3. Transactions and consistency
+
+- Every write and its audit row run in **one database transaction** (`prisma.$transaction`), so a failed audit rolls back the change ([ADR 0005](adr/0005-optimistic-locking-and-audit.md)).
+- **Optimistic locking:** clients send the `version` (or `expectedVersion`) they read; a stale value returns `409`, and every successful versioned write increments it. Change requests keep a `baseVersion` and fail on approval if the record changed since.
+- **Row locks** (`SELECT ... FOR UPDATE` / `FOR SHARE`) protect multi-step operations, always parent before child (village, then its content), the same order deletes use, to avoid deadlocks.
+- **Database constraints** back the rules that must never break, even under concurrency: unique keys, the partial unique index for one preferred population record per village and year, and check constraints ([erd.md](erd.md#constraints-and-indexes)).
+
+## 4. Indexing and query optimisation
+
+- Every foreign key column has its own index; `audit_logs` is indexed for "history of one entity" and "actions of one user" queries.
+- The village search was measured with k6 before changing anything. The bottleneck was a sequential scan caused by the SQL Prisma generates for a case-insensitive `OR` with a subquery. The fix was four `pg_trgm` GIN indexes plus a raw-SQL `UNION` that lets each part use its index: median 908 ms → 176 ms ([performance.md](performance.md)).
+- Raw SQL is used only where it is clearly better (search `UNION`, Haversine distance for nearby villages, hand-written constraints in migrations) and always through parameterised `$queryRaw` tagged templates.
+
+## 5. Caching
+
+| Data | Cached? | Why |
+|---|---|---|
+| Nominatim (OpenStreetMap) lookups | **Yes**, in Redis: found results for 30 days (`GEO_CACHE_TTL_SECONDS`), "not found" for 5 minutes (`GEO_NEGATIVE_TTL_SECONDS`) | Place coordinates almost never change, and Nominatim's usage policy limits requests. A short negative TTL avoids hammering the provider for a missing place without hiding a later fix |
+| Geo candidates shown to a reviewer | **Yes**, in Redis for 15 minutes (`GEO_CANDIDATE_TTL_SECONDS`) | The reviewer confirms a candidate by reference, so the server applies exactly what was reviewed, and stale candidates expire |
+| Rate-limit counters | **Yes**, in Redis | Shared by all app instances and kept across app restarts |
+| Village, population and content reads | **No** | The data changes through edits, verification and rejection, and readers must see the current review status immediately. Correct invalidation across modules would add risk, and the measured search bottleneck was fixed at the database level instead (section 4). This can be revisited if a read scenario is still too slow after indexing |
+| Auth and user data | **No** | Must always reflect the current role and active status |
+| Geo review responses | **No**, `Cache-Control: no-store` | They are short-lived, per-reviewer results |
+
+If Redis is down, rate limiting lets requests through with a warning, and the geo lookup fails closed (it never sends uncoordinated requests to the provider); `GET /health` reports Redis as `down`.
+
+## 6. Logging and request tracing
+
+- **Structured JSON logs** with pino; every line has `service`, an ISO timestamp and the request ID.
+- **Levels:** `LOG_LEVEL` (default `info`). Request logs are `info` for 2xx/3xx, `warn` for 4xx, and `error` for 5xx or a thrown error.
+- **Correlation:** every request gets an `X-Request-Id`. A client may send its own (letters, digits and `._:-`, up to 128 characters); otherwise the server generates a UUID. The ID is returned in the response header, written in every log line, included in error responses, and stored in audit rows, so one ID links the client's report, the logs and the audit trail.
+- **Sensitive data:** the `Authorization`, `Cookie` and `Set-Cookie` headers and any `password` or token field are redacted; request bodies are not logged at all. Details are in [security.md](security.md).
+
+## 7. Configuration and environments
+
+- All configuration comes from **environment variables**, validated with zod in `src/config/env.ts` when the app starts. A missing or invalid value stops the app with a list of every problem (fail fast), instead of failing later at runtime.
+- `.env.example` lists every variable with a safe placeholder; `.env` is git-ignored and never committed.
+- **Development:** `npm run dev`, with PostgreSQL and Redis from Docker Compose on `localhost:5433` and `localhost:6380`.
+- **Test:** unit tests set their own values (`vi.stubEnv`) and mock the database and Redis, so they need no services. Integration tests use a separate config (`vitest.integration.config.ts`) and refuse to run against anything but their disposable local database.
+- **Production-like:** `docker compose up --build` builds the multi-stage image, runs as the non-root `node` user with `NODE_ENV=production`, applies migrations before starting, and refuses to start with the `.env.example` JWT secret.
+- Features with external effects are off by default and need explicit configuration (for example `GEO_ENABLED=false` until a valid `GEO_USER_AGENT` is set).
+
+## 8. Testing
+
+| Level | What | How |
+|---|---|---|
+| Unit | Services, schemas, middlewares, helpers | vitest; the repository, Prisma (`shared/db`) and Redis (`shared/cache`) are mocked with `vi.mock`, so business rules are tested without infrastructure |
+| HTTP | Routes, middleware order, status codes, error format | supertest against `createApp()`, with the same mocks |
+| Integration (opt-in) | Real SQL, constraints, locks, concurrency, raw queries | `npm run test:integration` against a real local PostgreSQL (and Redis for geo); each file checks its target database first |
+| Load | Read search and authenticated writes | k6 ([performance.md](performance.md), [k6/write-performance](../k6/write-performance/README.md)) |
+| CI | Every pull request and `main` | GitHub Actions: typecheck, unit and HTTP tests, build, and a migration check against an empty PostgreSQL 16 |
+
+**Test data:** unit tests build their own small fixtures in each file. `prisma/seed.ts` loads realistic sample data (an admin, governorates, villages, sources and content) for manual and API testing. Load tests use synthetic `perf-` villages created and removed by `npm run perf:data` / `perf:clean`, so they never touch real rows.
+
+**Why mock in unit tests:** they stay fast and run anywhere (including CI without services). What mocks cannot prove (SQL, constraints, locking) is covered by the integration tests.
+
+## 9. Security configuration
+
+Password hashing (bcrypt, cost 12), token lifetimes (15-minute access JWT, 7-day rotating refresh token), CORS, rate limits and secret handling are described in [security.md](security.md) and [ADR 0004](adr/0004-authentication-tokens.md).
