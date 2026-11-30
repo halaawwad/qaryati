@@ -30,6 +30,7 @@ export interface EconomyListParams {
 export interface EconomyRepository {
   findForWrite(id: string, client: Prisma.TransactionClient): Promise<EconomyWriteRecord | null>;
   lock(id: string, client: Prisma.TransactionClient): Promise<void>;
+  reviewIfVersion(id: string, version: number, status: 'VERIFIED' | 'REJECTED', actorId: string, client: Prisma.TransactionClient): Promise<number>;
   updateIfVersion(id: string, input: UpdateEconomyInput, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   softDelete(id: string, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   transaction<T>(fn: (client: Prisma.TransactionClient) => Promise<T>): Promise<T>;
@@ -100,6 +101,13 @@ export const economyRepository: EconomyRepository = {
   },
   async lock(id, client) {
     await client.$queryRaw`SELECT id FROM economic_activities WHERE id = ${id}::uuid FOR UPDATE`;
+  },
+  async reviewIfVersion(id, version, status, actorId, client) {
+    const result = await client.economicActivity.updateMany({
+      where: { ...activeEconomy, id, version },
+      data: { verificationStatus: status, updatedById: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   },
   async updateIfVersion(id, input, actorId, client) {
     const { version, ...changes } = input;

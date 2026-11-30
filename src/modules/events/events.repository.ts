@@ -31,6 +31,7 @@ export interface EventRepository {
   create(villageId: string, input: CreateEventInput, context: EventCreateContext, client: Prisma.TransactionClient): Promise<EventDetails>;
   findForWrite(id: string, client: Prisma.TransactionClient): Promise<EventWriteRecord | null>;
   lock(id: string, client: Prisma.TransactionClient): Promise<void>;
+  reviewIfVersion(id: string, version: number, status: 'VERIFIED' | 'REJECTED', actorId: string, client: Prisma.TransactionClient): Promise<number>;
   updateIfVersion(id: string, input: UpdateEventInput, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   softDelete(id: string, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   /** Null means the parent is missing/deleted; an empty list means no matching events. */
@@ -111,6 +112,13 @@ export const eventRepository: EventRepository = {
   },
   async lock(id, client) {
     await client.$queryRaw`SELECT id FROM historical_events WHERE id = ${id}::uuid FOR UPDATE`;
+  },
+  async reviewIfVersion(id, version, status, actorId, client) {
+    const result = await client.historicalEvent.updateMany({
+      where: { ...activeEvent, id, version },
+      data: { verificationStatus: status, updatedById: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   },
   async updateIfVersion(id, input, actorId, client) {
     const { version, ...changes } = input;

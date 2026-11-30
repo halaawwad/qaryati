@@ -51,3 +51,21 @@ export const getById: RequestHandler = async (req, res, next) => {
     next(err);
   }
 };
+
+export const verify: RequestHandler = async (req, res, next) => {
+  try {
+    const item = await facilitiesService.review(req.params.id as string, req.body, 'VERIFIED', {
+      actorId: req.user.id, role: req.user.role, requestId: req.requestId,
+    });
+    res.status(200).json({ data: item });
+  } catch (err) { next(err); }
+};
+
+export const reject: RequestHandler = async (req, res, next) => {
+  try {
+    const item = await facilitiesService.review(req.params.id as string, req.body, 'REJECTED', {
+      actorId: req.user.id, role: req.user.role, requestId: req.requestId,
+    });
+    res.status(200).json({ data: item });
+  } catch (err) { next(err); }
+};

@@ -5,7 +5,7 @@ import { villageService } from '../villages/villages.service.js';
 import { sourceService } from '../sources/sources.service.js';
 import { recordAudit } from '../audit/audit.service.js';
 import { facilitiesRepository, type FacilityCreateContext, type FacilitiesDetails, type FacilitiesRepository } from './facilities.repository.js';
-import type { CreateFacilityInput, UpdateFacilityInput, ListFacilitiesQuery } from './facilities.schemas.js';
+import type { ReviewFacilityInput, CreateFacilityInput, UpdateFacilityInput, ListFacilitiesQuery } from './facilities.schemas.js';
 
 export interface FacilityWriteContext extends FacilityCreateContext { role: Role }
 const versionConflict = (version: number) => new AppError(409, 'VERSION_CONFLICT',
@@ -28,6 +28,35 @@ export class FacilitiesService {
     private readonly repository: FacilitiesRepository = facilitiesRepository,
     private readonly villages: Pick<typeof villageService, 'ensureExists'> = villageService,
   ) {}
+
+  async review(id: string, input: ReviewFacilityInput, target: 'VERIFIED' | 'REJECTED', context: FacilityWriteContext): Promise<FacilitiesDetails> {
+    if (context.role !== 'REVIEWER' && context.role !== 'ADMIN') throw new ForbiddenError();
+    return this.repository.transaction(async client => {
+      const initial = await this.repository.findForWrite(id, client);
+      if (!initial || initial.deletedAt) throw new NotFoundError('Facility not found');
+      // Lock parent before child, matching deletion and dependent-write lock order.
+      await this.villages.ensureExists(initial.villageId, client);
+      await this.repository.lock(id, client);
+      const before = await this.repository.findForWrite(id, client);
+      if (!before || before.deletedAt) throw new NotFoundError('Facility not found');
+      if (before.version !== input.version) throw versionConflict(before.version);
+      // Follow Villages: repeated review is a versioned, audited operation too.
+      if (!await this.repository.reviewIfVersion(id, input.version, target, context.actorId, client)) {
+        const current = await this.repository.findForWrite(id, client);
+        if (!current || current.deletedAt) throw new NotFoundError('Facility not found');
+        throw versionConflict(current.version);
+      }
+      const after = await this.repository.findForWrite(id, client);
+      if (!after) throw new NotFoundError('Facility not found');
+      await recordAudit({ entityType: 'Facility', entityId: id,
+        action: target === 'VERIFIED' ? AuditAction.VERIFY : AuditAction.REJECT,
+        actorId: context.actorId, requestId: context.requestId,
+        before: { ...snapshot(before), updatedById: before.updatedById },
+        after: { ...snapshot(after), updatedById: after.updatedById } }, client);
+      const { createdById: _creator, updatedById: _updater, deletedAt: _deleted, ...result } = after;
+      return result;
+    });
+  }
 
   async update(id: string, input: UpdateFacilityInput, context: FacilityWriteContext): Promise<FacilitiesDetails> {
     return this.repository.transaction(async client => {

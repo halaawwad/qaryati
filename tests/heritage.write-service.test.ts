@@ -10,6 +10,7 @@ vi.mock('../src/modules/audit/audit.service.js', () => ({ recordAudit: shared.au
 const tx = {} as Prisma.TransactionClient;
 const repo = { transaction: vi.fn<HeritageRepository['transaction']>(), create: vi.fn<HeritageRepository['create']>(),
   findForWrite: vi.fn<HeritageRepository['findForWrite']>(), lock: vi.fn<HeritageRepository['lock']>(),
+  reviewIfVersion: vi.fn<HeritageRepository['reviewIfVersion']>(),
   updateIfVersion: vi.fn<HeritageRepository['updateIfVersion']>(), softDelete: vi.fn<HeritageRepository['softDelete']>(),
   findMany: vi.fn<HeritageRepository['findMany']>(), findById: vi.fn<HeritageRepository['findById']>() };
 const service = new HeritageService(repo);

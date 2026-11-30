@@ -3,7 +3,7 @@ import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
 import { validate } from '../../shared/middlewares/validate.js';
 import * as controller from './facilities.controller.js';
-import { createFacilitySchema, updateFacilitySchema, facilitiesParamsSchema, listFacilitiesQuerySchema, villageFacilitiesParamsSchema } from './facilities.schemas.js';
+import { reviewFacilitySchema, createFacilitySchema, updateFacilitySchema, facilitiesParamsSchema, listFacilitiesQuerySchema, villageFacilitiesParamsSchema } from './facilities.schemas.js';
 
 export const villageFacilitiesRouter = Router({ mergeParams: true });
 export const facilitiesRouter = Router();
@@ -27,3 +27,9 @@ facilitiesRouter.patch('/:id', authenticate, requireRole('EDITOR', 'REVIEWER', '
   validate({ params: facilitiesParamsSchema, body: updateFacilitySchema }), controller.update);
 facilitiesRouter.delete('/:id', authenticate, requireRole('ADMIN'),
   validate({ params: facilitiesParamsSchema }), controller.remove);
+
+facilitiesRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: facilitiesParamsSchema, body: reviewFacilitySchema }), controller.verify);
+
+facilitiesRouter.post('/:id/reject', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: facilitiesParamsSchema, body: reviewFacilitySchema }), controller.reject);

@@ -2,7 +2,7 @@ import { AuditAction, type Role } from '@prisma/client';
 import { AppError, ForbiddenError, NotFoundError } from '../../shared/errors.js';
 import { buildPaginationMeta, parsePagination, type PaginationMeta } from '../../shared/pagination.js';
 import { heritageRepository, type HeritageCreateContext, type HeritageDetails, type HeritageRepository } from './heritage.repository.js';
-import type { CreateHeritageInput, UpdateHeritageInput, ListHeritageQuery } from './heritage.schemas.js';
+import type { ReviewHeritageInput, CreateHeritageInput, UpdateHeritageInput, ListHeritageQuery } from './heritage.schemas.js';
 import { villageService } from '../villages/villages.service.js';
 import { sourceService } from '../sources/sources.service.js';
 import { recordAudit } from '../audit/audit.service.js';
@@ -24,6 +24,35 @@ export interface HeritageListResult {
 
 export class HeritageService {
   constructor(private readonly repository: HeritageRepository = heritageRepository) {}
+
+  async review(id: string, input: ReviewHeritageInput, target: 'VERIFIED' | 'REJECTED', context: HeritageWriteContext): Promise<HeritageDetails> {
+    if (context.role !== 'REVIEWER' && context.role !== 'ADMIN') throw new ForbiddenError();
+    return this.repository.transaction(async client => {
+      const initial = await this.repository.findForWrite(id, client);
+      if (!initial || initial.deletedAt) throw new NotFoundError('Heritage item not found');
+      // Lock parent before child, matching deletion and dependent-write lock order.
+      await villageService.ensureExists(initial.villageId, client);
+      await this.repository.lock(id, client);
+      const before = await this.repository.findForWrite(id, client);
+      if (!before || before.deletedAt) throw new NotFoundError('Heritage item not found');
+      if (before.version !== input.version) throw versionConflict(before.version);
+      // Follow Villages: repeated review is a versioned, audited operation too.
+      if (!await this.repository.reviewIfVersion(id, input.version, target, context.actorId, client)) {
+        const current = await this.repository.findForWrite(id, client);
+        if (!current || current.deletedAt) throw new NotFoundError('Heritage item not found');
+        throw versionConflict(current.version);
+      }
+      const after = await this.repository.findForWrite(id, client);
+      if (!after) throw new NotFoundError('Heritage item not found');
+      await recordAudit({ entityType: 'HeritageItem', entityId: id,
+        action: target === 'VERIFIED' ? AuditAction.VERIFY : AuditAction.REJECT,
+        actorId: context.actorId, requestId: context.requestId,
+        before: { ...snapshot(before), updatedById: before.updatedById },
+        after: { ...snapshot(after), updatedById: after.updatedById } }, client);
+      const { createdById: _creator, updatedById: _updater, deletedAt: _deleted, ...result } = after;
+      return result;
+    });
+  }
 
   async create(villageId: string, input: CreateHeritageInput, context: HeritageCreateContext): Promise<HeritageDetails> {
     return this.repository.transaction(async client => {

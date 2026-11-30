@@ -3,7 +3,7 @@ import { validate } from '../../shared/middlewares/validate.js';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
 import * as controller from './heritage.controller.js';
-import { createHeritageSchema, updateHeritageSchema, heritageParamsSchema, listHeritageQuerySchema, villageHeritageParamsSchema } from './heritage.schemas.js';
+import { reviewHeritageSchema, createHeritageSchema, updateHeritageSchema, heritageParamsSchema, listHeritageQuerySchema, villageHeritageParamsSchema } from './heritage.schemas.js';
 
 export const villageHeritageRouter = Router({ mergeParams: true });
 export const heritageRouter = Router();
@@ -22,3 +22,9 @@ villageHeritageRouter.get(
 );
 
 heritageRouter.get('/:id', validate({ params: heritageParamsSchema }), controller.getById);
+
+heritageRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: heritageParamsSchema, body: reviewHeritageSchema }), controller.verify);
+
+heritageRouter.post('/:id/reject', authenticate, requireRole('REVIEWER', 'ADMIN'),
+  validate({ params: heritageParamsSchema, body: reviewHeritageSchema }), controller.reject);

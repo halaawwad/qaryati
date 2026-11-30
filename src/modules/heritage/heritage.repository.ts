@@ -28,6 +28,7 @@ export interface HeritageRepository {
   create(villageId: string, input: CreateHeritageInput, context: HeritageCreateContext, client: Prisma.TransactionClient): Promise<HeritageDetails>;
   findForWrite(id: string, client: Prisma.TransactionClient): Promise<HeritageWriteRecord | null>;
   lock(id: string, client: Prisma.TransactionClient): Promise<void>;
+  reviewIfVersion(id: string, version: number, status: 'VERIFIED' | 'REJECTED', actorId: string, client: Prisma.TransactionClient): Promise<number>;
   updateIfVersion(id: string, input: UpdateHeritageInput, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   softDelete(id: string, actorId: string, client: Prisma.TransactionClient): Promise<number>;
   /** Null means the parent is missing/deleted; an empty list means no matching items. */
@@ -88,6 +89,13 @@ export const heritageRepository: HeritageRepository = {
   },
   async lock(id, client) {
     await client.$queryRaw`SELECT id FROM heritage_items WHERE id = ${id}::uuid FOR UPDATE`;
+  },
+  async reviewIfVersion(id, version, status, actorId, client) {
+    const result = await client.heritageItem.updateMany({
+      where: { ...activeHeritage, id, version },
+      data: { verificationStatus: status, updatedById: actorId, version: { increment: 1 } },
+    });
+    return result.count;
   },
   async updateIfVersion(id, input, actorId, client) {
     const { version, ...changes } = input;

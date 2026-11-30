@@ -31,6 +31,7 @@ function landmark(status: VerificationStatus = VerificationStatus.PENDING): Land
 class FakeLandmarkRepository implements LandmarkRepository {
   lock = vi.fn<LandmarkRepository['lock']>();
   findForWrite = vi.fn<LandmarkRepository['findForWrite']>();
+  reviewIfVersion = vi.fn<LandmarkRepository['reviewIfVersion']>();
   updateIfVersion = vi.fn<LandmarkRepository['updateIfVersion']>();
   softDelete = vi.fn<LandmarkRepository['softDelete']>();
   create = vi.fn<LandmarkRepository['create']>();

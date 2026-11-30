@@ -19,6 +19,7 @@ describe('HeritageService', () => {
     create: vi.fn<HeritageRepository['create']>(),
     findForWrite: vi.fn<HeritageRepository['findForWrite']>(),
     lock: vi.fn<HeritageRepository['lock']>(),
+    reviewIfVersion: vi.fn<HeritageRepository['reviewIfVersion']>(),
     updateIfVersion: vi.fn<HeritageRepository['updateIfVersion']>(),
     softDelete: vi.fn<HeritageRepository['softDelete']>(),
     findMany: vi.fn<HeritageRepository['findMany']>(),

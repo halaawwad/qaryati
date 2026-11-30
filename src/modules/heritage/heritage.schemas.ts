@@ -38,3 +38,9 @@ export type HeritageParams = z.infer<typeof heritageParamsSchema>;
 export type ListHeritageQuery = z.infer<typeof listHeritageQuerySchema>;
 export type HeritageSortField = (typeof HERITAGE_SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
+
+// Reviews accept only the optimistic-locking precondition.
+export const reviewHeritageSchema = z.strictObject({
+  version: z.number().int().positive().max(2147483646),
+});
+export type ReviewHeritageInput = z.infer<typeof reviewHeritageSchema>;

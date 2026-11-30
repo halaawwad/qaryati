@@ -73,3 +73,9 @@ export type LandmarkParams = z.infer<typeof landmarkParamsSchema>;
 export type ListLandmarksQuery = z.infer<typeof listLandmarksQuerySchema>;
 export type LandmarkSortField = (typeof LANDMARK_SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
+
+// Reviews accept only the optimistic-locking precondition.
+export const reviewLandmarkSchema = z.strictObject({
+  version: z.number().int().positive().max(2147483646),
+});
+export type ReviewLandmarkInput = z.infer<typeof reviewLandmarkSchema>;

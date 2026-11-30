@@ -64,3 +64,9 @@ export type EventParams = z.infer<typeof eventParamsSchema>;
 export type ListEventsQuery = z.infer<typeof listEventsQuerySchema>;
 export type EventSortField = (typeof EVENT_SORT_FIELDS)[number];
 export type SortOrder = 'asc' | 'desc';
+
+// Reviews accept only the optimistic-locking precondition.
+export const reviewEventSchema = z.strictObject({
+  version: z.number().int().positive().max(2147483646),
+});
+export type ReviewEventInput = z.infer<typeof reviewEventSchema>;
