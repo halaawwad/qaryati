@@ -30,8 +30,8 @@ This page collects the internal engineering choices the course leaves to the tea
 
 ## 3. Transactions and consistency
 
-- Every write and its audit row run in **one database transaction** (`prisma.$transaction`), so a failed audit rolls back the change ([ADR 0005](adr/0005-optimistic-locking-and-audit.md)).
-- **Optimistic locking:** clients send the `version` (or `expectedVersion`) they read; a stale value returns `409`, and every successful versioned write increments it. Change requests keep a `baseVersion` and fail on approval if the record changed since.
+- Every audited write and its audit row run in **one database transaction** (`prisma.$transaction`), so a failed audit rolls back the change. Auth actions (register, login, refresh, logout) are not audited, and requests that change nothing (a failed request, or a no-op repeated review) write no audit row ([ADR 0005](adr/0005-optimistic-locking-and-audit.md)).
+- **Optimistic locking:** clients send the `version` (or `expectedVersion`) they read; a stale value returns `409`, and a write that changes the record increments it. A repeated review with the same outcome is a no-op for sources and population records, but still increments `version` for villages and the five content modules. Change requests keep a `baseVersion` and fail on approval if the record changed since.
 - **Row locks** (`SELECT ... FOR UPDATE` / `FOR SHARE`) protect multi-step operations, always parent before child (village, then its content), the same order deletes use, to avoid deadlocks.
 - **Database constraints** back the rules that must never break, even under concurrency: unique keys, the partial unique index for one preferred population record per village and year, and check constraints ([erd.md](erd.md#constraints-and-indexes)).
 
@@ -49,7 +49,7 @@ This page collects the internal engineering choices the course leaves to the tea
 | Geo candidates shown to a reviewer | **Yes**, in Redis for 15 minutes (`GEO_CANDIDATE_TTL_SECONDS`) | The reviewer confirms a candidate by reference, so the server applies exactly what was reviewed, and stale candidates expire |
 | Rate-limit counters | **Yes**, in Redis | Shared by all app instances and kept across app restarts |
 | Village, population and content reads | **No** | The data changes through edits, verification and rejection, and readers must see the current review status immediately. Correct invalidation across modules would add risk, and the measured search bottleneck was fixed at the database level instead (section 4). This can be revisited if a read scenario is still too slow after indexing |
-| Auth and user data | **No** | Must always reflect the current role and active status |
+| Auth and user data | **No** | Login, refresh and the `users` endpoints always read the current row. Access tokens are the exception by design: a JWT carries the role it was issued with for up to 15 minutes, so a role change or deactivation applies to protected routes when the token expires; refresh tokens are revoked on deactivation ([security.md](security.md), finding 7) |
 | Geo review responses | **No**, `Cache-Control: no-store` | They are short-lived, per-reviewer results |
 
 If Redis is down, rate limiting lets requests through with a warning, and the geo lookup fails closed (it never sends uncoordinated requests to the provider); `GET /health` reports Redis as `down`.
