@@ -145,6 +145,28 @@ The OpenAPI documents define request bodies, responses and authorization details
 
 The [isolated k6 workload](k6/write-performance/README.md) exercises Source and Population writes at an older baseline, not Change Request approval or withdrawal. A single local 20-VU/60-second comparison reported 15,951 requests, 262.20 requests/s, p50/p95/p99 of 70.28/170.52/277.18 ms, 4,785 expected conflicts and 9,570 expected and actual audit rows, with no unexpected responses or contract failures. Rate limiting was disabled. This closed-loop laptop run is descriptive, not a production-capacity target or proof of a PostgreSQL lock wait.
 
+### Village Statistics
+
+`GET /api/v1/villages/:id/statistics` is public and accepts a UUID. It returns
+`{ data: { villageId, landmarks: { total, byType }, facilities: { total, byType } } }`.
+Counts describe records, not necessarily individual physical sites or buildings.
+Every Prisma enum category appears in declaration order, including zeros; totals
+equal the grouped sums. All verification statuses remain visible. Deleted children
+are excluded; missing/deleted villages return 404.
+
+The repository uses one parameterized Prisma `$queryRaw` statement with independent
+PostgreSQL `GROUP BY` branches. Village existence and counts share one statement
+snapshot, without child-table join multiplication. Raw SQL fulfills the team's
+selected-SQL commitment; no performance advantage over Prisma `groupBy` is claimed.
+There are no writes, audit entries, new indexes, migrations or response caches.
+See [OpenAPI](docs/openapi/villages.yaml).
+
+Targeted tests: `npm test -- --run tests/village-statistics.test.ts`.
+Real PostgreSQL/Redis tests: `node scripts/test-statistics-integration.mjs`.
+The runner applies existing migrations only to uniquely named, ownership-checked
+disposable containers on random loopback ports and removes only those containers.
+It does not load `.env` or contact Nominatim.
+
 ## Project structure
 
 ```
