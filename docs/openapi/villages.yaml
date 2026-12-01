@@ -1080,7 +1080,7 @@ components:
         village:
           type: object
           nullable: true
-          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village or whose village was deleted.'
+          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village. Relations to a deleted village are not listed.'
           required: [id, slug, nameAr, nameEn]
           properties:
             id: { type: string, format: uuid }

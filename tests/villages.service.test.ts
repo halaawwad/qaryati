@@ -68,7 +68,9 @@ class FakeVillageRepository implements VillageRepository {
 
   async findNearbyPlaceRows(villageId: string): Promise<NearbyPlaceRow[]> {
     return this.nearbyRows.filter(
-      (row) => row.villageId === villageId || (row.relatedVillageId === villageId && !row.village.deletedAt),
+      (row) =>
+        (row.villageId === villageId && (row.relatedVillageId === null || !row.relatedVillage?.deletedAt)) ||
+        (row.relatedVillageId === villageId && !row.village.deletedAt),
     );
   }
 
@@ -295,7 +297,7 @@ describe('VillageService nearby', () => {
     );
   });
 
-  it('returns relations recorded on the village, with a deleted related village as null', async () => {
+  it('returns relations recorded on the village and hides one whose related village was deleted', async () => {
     repo.nearbyRows.push(
       {
         villageId,
@@ -326,13 +328,6 @@ describe('VillageService nearby', () => {
         relation: PlaceRelation.ADJACENT,
         distanceKm: 1.5,
         village: { id: otherId, slug: 'other-village', nameAr: 'قرية ثانية', nameEn: null },
-      },
-      {
-        placeName: 'Hidden Village',
-        placeType: PlaceType.VILLAGE,
-        relation: PlaceRelation.NEARBY,
-        distanceKm: null,
-        village: null,
       },
     ]);
   });

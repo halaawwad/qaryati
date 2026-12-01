@@ -598,7 +598,12 @@ export const villageRepository: VillageRepository = {
   async findNearbyPlaceRows(villageId) {
     const rows = await prisma.nearbyPlace.findMany({
       where: {
-        OR: [{ villageId }, { relatedVillageId: villageId, village: { deletedAt: null } }],
+        // A deleted village disappears from nearby lists in both directions: a relation stored on this
+        // village to a deleted village is hidden, like a relation stored on a deleted village pointing here.
+        OR: [
+          { villageId, OR: [{ relatedVillageId: null }, { relatedVillage: { deletedAt: null } }] },
+          { relatedVillageId: villageId, village: { deletedAt: null } },
+        ],
       },
       orderBy: [{ distanceKm: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
       select: {
