@@ -159,6 +159,10 @@ Village reads are public. Writes need a token, and the role decides what is allo
 
 Verifying or rejecting an alternate name works exactly like it does for a village. The request body carries the `version` the reviewer read; a stale one is a 409 and writes nothing. A decision increments `version` and writes one `VERIFY` or `REJECT` row to the audit log in the same transaction. A missing or deleted village or name is a 404, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
 
+A village cannot have two active alternate names with the same text (ignoring case) in the same language: the second one is a `409 VILLAGE_NAME_EXISTS`, on create and on update. The service checks this first, and a partial unique index on `village_names` (`village_id`, `language`, `lower(name)`, where the name is not deleted) makes sure that two simultaneous requests cannot both succeed.
+
+Nearby places have no owner rule and no verification status, so any EDITOR, REVIEWER or ADMIN may record one and only an ADMIN may remove one. `GET /api/v1/villages/{id}/nearby` leaves out a relation whose other village is soft-deleted, in both directions and in the radius search; the relation rows themselves stay in the database.
+
 ### Village Statistics
 
 `GET /api/v1/villages/:id/statistics` is public and accepts a UUID. It returns
