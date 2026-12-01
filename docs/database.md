@@ -35,5 +35,5 @@ Facility rows support a description.
 
 Seed data must be real and source-backed.
 Empty data means it has not been verified yet.
-PCBS 2021 population values are mid-year projections, not census counts.
+PCBS population values (2017-2026, one record per village and year) are mid-year projections, not census counts.
 Synthetic data may only be used later in a separate load-test script and must never be part of the normal seed.
