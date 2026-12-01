@@ -8,12 +8,13 @@ info:
     names and nearby places.
 
     ## Availability
-    All the endpoints on this page are on `main`: the read endpoints (list, details, nearby), the village
+    This specification includes the statistics endpoint added on `feature/village-statistics`.
+    The existing endpoints are on `main`: the read endpoints (list, details, nearby), the village
     write endpoints (pull request #31), and the alternate-name and nearby-place write endpoints
     (pull request #38). See `x-implementation-source`.
 
     ## Authentication and roles
-    The three `GET` endpoints are public. Every write endpoint needs `Authorization: Bearer <accessToken>`
+    The list, details, nearby and statistics `GET` endpoints are public. Every write endpoint needs `Authorization: Bearer <accessToken>`
     (see the authentication file) and a role:
 
     | Endpoint | Roles |
@@ -70,6 +71,79 @@ tags:
     description: Writes on the recorded nearby places of a village.
 
 paths:
+  /villages/{id}/statistics:
+    get:
+      tags: [Villages]
+      operationId: getVillageStatistics
+      summary: Landmark and facility record counts by type
+      description: |
+        Counts records, not necessarily individually identified physical buildings or sites:
+        some seed records describe groups. Includes PENDING, VERIFIED and REJECTED records,
+        matching public content reads. Excludes soft-deleted landmarks and facilities.
+        A missing or soft-deleted village returns 404, even if child records remain.
+        Accepts a village UUID only, not a slug. All supported categories are returned,
+        including zeros, in the enum order shown in the examples. Each total equals the
+        sum of its byType counts. One parameterized SQL statement uses independent GROUP BY
+        branches for a consistent snapshot without multiplying child rows. No writes or audit
+        entries are produced. Counts are JSON safe integers; unrepresentable totals return 500.
+      security: []
+      parameters:
+        - $ref: '#/components/parameters/VillageId'
+      responses:
+        '200':
+          description: Record counts for an active village, including empty villages.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VillageStatistics' }
+              examples:
+                populated:
+                  value:
+                    data:
+                      villageId: 11111111-1111-4111-8111-111111111111
+                      landmarks:
+                        total: 8
+                        byType: [{type: HERITAGE_SITE, count: 1}, {type: ARCHAEOLOGICAL, count: 1}, {type: TRADITIONAL_BUILDING, count: 1}, {type: SPRING, count: 2}, {type: RELIGIOUS, count: 1}, {type: VIEWPOINT, count: 1}, {type: OTHER, count: 1}]
+                      facilities:
+                        total: 8
+                        byType: [{type: SCHOOL, count: 2}, {type: CLINIC, count: 1}, {type: LIBRARY, count: 1}, {type: COMMUNITY_CENTER, count: 1}, {type: PARK, count: 1}, {type: SPORTS, count: 1}, {type: OTHER, count: 1}]
+                empty:
+                  value:
+                    data:
+                      villageId: 11111111-1111-4111-8111-111111111111
+                      landmarks:
+                        total: 0
+                        byType: [{type: HERITAGE_SITE, count: 0}, {type: ARCHAEOLOGICAL, count: 0}, {type: TRADITIONAL_BUILDING, count: 0}, {type: SPRING, count: 0}, {type: RELIGIOUS, count: 0}, {type: VIEWPOINT, count: 0}, {type: OTHER, count: 0}]
+                      facilities:
+                        total: 0
+                        byType: [{type: SCHOOL, count: 0}, {type: CLINIC, count: 0}, {type: LIBRARY, count: 0}, {type: COMMUNITY_CENTER, count: 0}, {type: PARK, count: 0}, {type: SPORTS, count: 0}, {type: OTHER, count: 0}]
+        '400':
+          description: Invalid UUID (VALIDATION_ERROR).
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '404':
+          description: Missing or soft-deleted village (NOT_FOUND).
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500':
+          description: Controlled internal/database error (INTERNAL_ERROR); no database details exposed.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
   /villages:
     get:
       tags: [Villages]
@@ -885,6 +959,52 @@ components:
       schema: { type: string, format: uuid }
 
   schemas:
+    StatisticsCount:
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+      description: Exact JSON-safe record count.
+    VillageStatistics:
+      type: object
+      required: [villageId, landmarks, facilities]
+      properties:
+        villageId: { type: string, format: uuid }
+        landmarks:
+          type: object
+          required: [total, byType]
+          properties:
+            total: { $ref: '#/components/schemas/StatisticsCount' }
+            byType:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: One entry per LandmarkType in the declared enum order, including zeros.
+              items:
+                type: object
+                required: [type, count]
+                properties:
+                  type:
+                    type: string
+                    enum: [HERITAGE_SITE, ARCHAEOLOGICAL, TRADITIONAL_BUILDING, SPRING, RELIGIOUS, VIEWPOINT, OTHER]
+                  count: { $ref: '#/components/schemas/StatisticsCount' }
+        facilities:
+          type: object
+          required: [total, byType]
+          properties:
+            total: { $ref: '#/components/schemas/StatisticsCount' }
+            byType:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: One entry per FacilityType in the declared enum order, including zeros.
+              items:
+                type: object
+                required: [type, count]
+                properties:
+                  type:
+                    type: string
+                    enum: [SCHOOL, CLINIC, LIBRARY, COMMUNITY_CENTER, PARK, SPORTS, OTHER]
+                  count: { $ref: '#/components/schemas/StatisticsCount' }
     VerificationStatus:
       type: string
       enum: [PENDING, VERIFIED, REJECTED]

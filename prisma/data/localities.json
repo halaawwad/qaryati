@@ -6,7 +6,7 @@
     "realDataOnly": true,
     "noInventedValues": true,
     "missingValuePolicy": "Use null or [] when a value could not be verified from a cited source.",
-    "freshnessNote": "Population values are PCBS 2021 mid-year projections. Some local-authority, facility and economy details are historical observations from ARIJ locality profiles and include asOfYear/source-year metadata; they should not be interpreted as guaranteed current 2026 status without re-verification."
+    "freshnessNote": "Population values are PCBS mid-year projections for 2017-2026, one record per year, from the governorate tables published on 2021-05-30. Some local-authority, facility and economy details are historical observations from ARIJ locality profiles and include asOfYear/source-year metadata; they should not be interpreted as guaranteed current 2026 status without re-verification."
   },
   "sources": [
     {
@@ -160,8 +160,80 @@
       "historicalOverview": "بلدة قديمة في جنوب محافظة نابلس، وتوجد فيها مبانٍ ومواقع ذات طبقات تاريخية قديمة.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 11581,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 11805,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 12034,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 12267,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 12503,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 12742,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 12983,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 13226,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 13468,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 13711,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -254,8 +326,80 @@
       "historicalOverview": "عقربا بلدة ذات جذور تاريخية موثقة في مصادر أثرية وتاريخية متعددة، ويعرض ملف ARIJ وصفاً مجتمعياً وتنموياً لها.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 9937,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 10129,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 10326,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 10526,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 10728,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 10934,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 11141,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 11349,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 11557,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 11765,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -339,8 +483,80 @@
       "historicalOverview": "بلدة على محور مواصلات رئيسي جنوب نابلس، ولها حضور تجاري وخدمي بارز في محيطها.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 6601,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 6729,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 6859,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 6992,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 7127,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 7263,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 7401,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 7539,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 7677,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 7815,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -417,8 +633,80 @@
       "historicalOverview": "تضم القرية مواقع دينية وأثرية محلية، ويشير ملف ARIJ إلى تاريخ استيطان محلي قديم.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 6993,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 7128,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 7266,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 7407,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 7550,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 7694,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 7840,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 7986,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 8133,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 8279,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -539,8 +827,80 @@
       "historicalOverview": "بلدة ذات تاريخ ديني وأثري؛ ارتبط اسمها بعدد من العلماء في العصور الوسطى وتوجد فيها موارد أثرية موثقة.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 7372,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 7514,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 7660,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 7808,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 7958,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 8111,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 8264,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 8419,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 8573,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 8727,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -645,8 +1005,80 @@
       "historicalOverview": "موقع متعدد الفترات يحفظ بقايا من العصر الحديدي والهلنستي والروماني والبيزنطي والوسيط والعثماني.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 3177,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 3239,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 3301,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 3365,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 3430,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 3496,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 3562,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 3628,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 3695,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-nablus-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 3762,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -725,8 +1157,80 @@
       "historicalOverview": "تضم سنجل بقايا ومواقع أثرية محلية، منها حجارة ومدافن منحوتة في الصخر في خربة غرابة كما يورد ملف ARIJ.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 5692,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 5818,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 5945,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 6073,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 6202,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 6331,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 6461,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 6591,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 6721,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 6851,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -811,8 +1315,80 @@
       "historicalOverview": "تشتهر بتير بمشهدها الزراعي المدرّج ونظام توزيع المياه التقليدي، وباستمرارية استخدام المصاطب والقنوات عبر فترات طويلة.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 4655,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 4757,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 4861,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 4966,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 5072,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 5179,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 5286,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 5393,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 5501,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 5608,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -920,8 +1496,80 @@
       "historicalOverview": "تظهر كفر قدوم في سجلات تاريخية متعددة، ويعرض ملف ARIJ واقعها السكاني والزراعي والخدمي.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 3252,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 3324,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 3398,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 3474,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 3551,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 3628,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 3707,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 3786,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 3866,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 3946,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -1019,8 +1667,80 @@
       "historicalOverview": "بلدة زراعية في محافظة قلقيلية، ويغطي ملف ARIJ ظروفها الاجتماعية والاقتصادية والموارد الزراعية والخدمية.",
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 3448,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 3525,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 3603,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 3684,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 3765,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 3847,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 3931,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 4015,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 4099,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-qalqilya-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 4185,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -1091,8 +1811,80 @@
       "historicalOverview": null,
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 1677,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 1714,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 1752,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 1790,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 1828,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 1866,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 1904,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 1942,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 1980,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 2019,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -1125,8 +1917,80 @@
       "historicalOverview": null,
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 1941,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 1984,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 2027,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 2071,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 2115,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 2159,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 2203,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 2247,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 2292,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 2336,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -1159,8 +2023,80 @@
       "historicalOverview": null,
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 3385,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 3460,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 3536,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 3612,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 3689,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 3765,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 3843,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 3920,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 3997,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-ramallah-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 4074,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",
@@ -1193,8 +2129,80 @@
       "historicalOverview": null,
       "populationRecords": [
         {
+          "referenceYear": 2017,
+          "population": 2648,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2018,
+          "population": 2706,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2019,
+          "population": 2765,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2020,
+          "population": 2824,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
           "referenceYear": 2021,
           "population": 2885,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2022,
+          "population": 2945,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2023,
+          "population": 3006,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2024,
+          "population": 3068,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2025,
+          "population": 3129,
+          "isEstimate": true,
+          "isPreferred": true,
+          "estimateType": "PCBS projected mid-year population",
+          "sourceId": "pcbs-bethlehem-2021"
+        },
+        {
+          "referenceYear": 2026,
+          "population": 3190,
           "isEstimate": true,
           "isPreferred": true,
           "estimateType": "PCBS projected mid-year population",

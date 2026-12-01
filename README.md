@@ -159,6 +159,28 @@ Village reads are public. Writes need a token, and the role decides what is allo
 
 Verifying or rejecting an alternate name works exactly like it does for a village. The request body carries the `version` the reviewer read; a stale one is a 409 and writes nothing. A decision increments `version` and writes one `VERIFY` or `REJECT` row to the audit log in the same transaction. A missing or deleted village or name is a 404, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
 
+### Village Statistics
+
+`GET /api/v1/villages/:id/statistics` is public and accepts a UUID. It returns
+`{ data: { villageId, landmarks: { total, byType }, facilities: { total, byType } } }`.
+Counts describe records, not necessarily individual physical sites or buildings.
+Every Prisma enum category appears in declaration order, including zeros; totals
+equal the grouped sums. All verification statuses remain visible. Deleted children
+are excluded; missing/deleted villages return 404.
+
+The repository uses one parameterized Prisma `$queryRaw` statement with independent
+PostgreSQL `GROUP BY` branches. Village existence and counts share one statement
+snapshot, without child-table join multiplication. Raw SQL fulfills the team's
+selected-SQL commitment; no performance advantage over Prisma `groupBy` is claimed.
+There are no writes, audit entries, new indexes, migrations or response caches.
+See [OpenAPI](docs/openapi/villages.yaml).
+
+Targeted tests: `npm test -- --run tests/village-statistics.test.ts`.
+Real PostgreSQL/Redis tests: `node scripts/test-statistics-integration.mjs`.
+The runner applies existing migrations only to uniquely named, ownership-checked
+disposable containers on random loopback ports and removes only those containers.
+It does not load `.env` or contact Nominatim.
+
 ## Project structure
 
 ```
