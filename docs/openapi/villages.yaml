@@ -43,8 +43,8 @@ info:
     full `before` and `after` snapshots. A rejected request writes nothing.
 
     ## Deleted villages
-    A village is soft-deleted (`deletedAt`). It disappears from every read and from the nearby lists, and
-    any write on it returns 404. Alternate names are soft-deleted too; nearby places are removed for good,
+    A village is soft-deleted (`deletedAt`). It disappears from every read and from the nearby lists (both
+    the recorded relations, in either direction, and the radius search), and any write on it returns 404. Alternate names are soft-deleted too; nearby places are removed for good,
     with the full row kept in the audit log.
 
     ## Errors
@@ -415,8 +415,10 @@ paths:
 
         - **Without `radiusKm`:** the places recorded for the village, in both directions: a relation stored
           on this village, or stored on another village that points back here. Ordered by distance (unknown
-          distances last), then id. A relation to a deleted village keeps its place name but has `village: null`.
-          Relations recorded by a deleted village are left out.
+          distances last), then id. A relation whose other village is deleted is left out, in both directions
+          (stored on this village and pointing at a deleted village, or stored on a deleted village and pointing
+          here). The relation rows are not removed from the database. A place that is not a village is never left
+          out.
         - **With `radiusKm`** (greater than 0, at most 50): the active villages with coordinates within that
           distance, nearest first, as `VillageWithinRadius` (great-circle distance, rounded to two decimals).
           The village itself is excluded. If the village has no coordinates, the answer is 422
@@ -487,8 +489,10 @@ paths:
       summary: Record a nearby place
       operationId: addNearbyPlace
       description: |
-        Records a place that is near or adjacent to the village. The body has one of two shapes; a body that
-        mixes both is rejected with 400.
+        Records a place that is near or adjacent to the village. Any `EDITOR`, `REVIEWER` or `ADMIN` may record
+        one: there is no owner rule and no verification status for nearby places (they are never `PENDING`), so
+        the rules that limit an editor's edits of a village or a name do not apply here. The body has one of two
+        shapes; a body that mixes both is rejected with 400.
 
         - **A village we have:** `relatedVillageId` and `relation`. The place name is set to that village's
           Arabic name and `placeType` to `VILLAGE`.
@@ -787,7 +791,8 @@ paths:
       summary: Remove a nearby place
       operationId: removeNearbyPlace
       description: |
-        Only an `ADMIN` may remove a nearby place; a `REVIEWER` or an `EDITOR` gets 403 `FORBIDDEN`.
+        Only an `ADMIN` may remove a nearby place; a `REVIEWER` or an `EDITOR` gets 403 `FORBIDDEN`. There is
+        no owner rule and no verification status for nearby places.
 
         Hard delete: the row is removed. The audit log keeps the full row as `before` (and `after` is `null`),
         so a removed relation can be restored from the log. The relation may be removed from either side: it
@@ -1080,7 +1085,7 @@ components:
         village:
           type: object
           nullable: true
-          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village or whose village was deleted.'
+          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village. A relation to a deleted village is not returned at all.'
           required: [id, slug, nameAr, nameEn]
           properties:
             id: { type: string, format: uuid }

@@ -67,8 +67,11 @@ class FakeVillageRepository implements VillageRepository {
   }
 
   async findNearbyPlaceRows(villageId: string): Promise<NearbyPlaceRow[]> {
-    return this.nearbyRows.filter(
-      (row) => row.villageId === villageId || (row.relatedVillageId === villageId && !row.village.deletedAt),
+    // Same rule as the real query: the other village must be active, in both directions.
+    return this.nearbyRows.filter((row) =>
+      row.villageId === villageId
+        ? row.relatedVillageId === null || !row.relatedVillage?.deletedAt
+        : row.relatedVillageId === villageId && !row.village.deletedAt,
     );
   }
 
@@ -295,7 +298,7 @@ describe('VillageService nearby', () => {
     );
   });
 
-  it('returns relations recorded on the village, with a deleted related village as null', async () => {
+  it('returns relations recorded on the village and leaves out one whose related village is deleted', async () => {
     repo.nearbyRows.push(
       {
         villageId,
@@ -327,14 +330,38 @@ describe('VillageService nearby', () => {
         distanceKm: 1.5,
         village: { id: otherId, slug: 'other-village', nameAr: 'قرية ثانية', nameEn: null },
       },
-      {
-        placeName: 'Hidden Village',
-        placeType: PlaceType.VILLAGE,
-        relation: PlaceRelation.NEARBY,
-        distanceKm: null,
-        village: null,
-      },
     ]);
+  });
+
+  it('keeps a place that is not a village, and drops a deleted village even if the repository returns it', async () => {
+    const row = (relatedVillageId: string | null, placeName: string, deletedAt: Date | null) => ({
+      villageId,
+      relatedVillageId,
+      placeName,
+      placeType: relatedVillageId ? PlaceType.VILLAGE : PlaceType.CITY,
+      relation: PlaceRelation.NEARBY,
+      distanceKm: null,
+      village: villageRef(villageId, 'test-village', 'قرية اختبار'),
+      relatedVillage: relatedVillageId ? villageRef(relatedVillageId, 'x', placeName, deletedAt) : null,
+    });
+    const reverseDeleted = {
+      ...row(null, 'ignored', null),
+      villageId: deletedOtherId,
+      relatedVillageId: villageId,
+      village: villageRef(deletedOtherId, 'hidden-village', 'قرية محذوفة', new Date()),
+      relatedVillage: villageRef(villageId, 'test-village', 'قرية اختبار'),
+    };
+    // A repository that did not filter: the service must still hide the deleted villages, in both directions.
+    repo.findNearbyPlaceRows = async () => [
+      row(null, 'Nablus', null),
+      row(otherId, 'Other Village', null),
+      row(deletedOtherId, 'Hidden Village', new Date()),
+      reverseDeleted,
+    ];
+
+    const result = await new Service(repo).listNearby('test-village', {});
+
+    expect(result.map((item) => (item as { placeName: string }).placeName)).toEqual(['Nablus', 'Other Village']);
   });
 
   it('names the other village when the relation was recorded in the reverse direction', async () => {
