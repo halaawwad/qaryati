@@ -25,7 +25,18 @@ function readAudit() {
   }
 }
 
+// Fail closed: a report npm could not produce (registry down, bad lockfile, ...) must not pass as "no findings".
+export function validateReport(report) {
+  if (report === null || typeof report !== 'object' || Array.isArray(report)) throw new Error('npm audit did not return a JSON object');
+  if (report.error) throw new Error(`npm audit failed: ${report.error.summary ?? report.error.code ?? JSON.stringify(report.error)}`);
+  const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+  if (!isObject(report.vulnerabilities) || !isObject(report.metadata?.vulnerabilities)) {
+    throw new Error('npm audit report is missing vulnerabilities or metadata.vulnerabilities');
+  }
+}
+
 export function findUnreviewed(report) {
+  validateReport(report);
   const found = [];
   for (const [name, vuln] of Object.entries(report.vulnerabilities ?? {})) {
     for (const via of vuln.via ?? []) {
@@ -40,9 +51,16 @@ export function findUnreviewed(report) {
 
 // Run only when executed directly, so tests can import findUnreviewed.
 if (process.argv[1]?.endsWith('audit-check.mjs')) {
-  const report = JSON.parse(readAudit());
-  const unreviewed = findUnreviewed(report);
-  const counts = report.metadata?.vulnerabilities ?? {};
+  let report;
+  let unreviewed;
+  try {
+    report = JSON.parse(readAudit());
+    unreviewed = findUnreviewed(report);
+  } catch (err) {
+    console.error(`Dependency audit could not run: ${err.message}`);
+    process.exit(1);
+  }
+  const counts = report.metadata.vulnerabilities;
   console.log(`npm audit: ${counts.high ?? 0} high, ${counts.critical ?? 0} critical (${ACCEPTED.size} reviewed advisories accepted)`);
   if (unreviewed.length > 0) {
     for (const v of unreviewed) console.error(`Unreviewed ${v.severity} advisory ${v.id} in ${v.name}`);
