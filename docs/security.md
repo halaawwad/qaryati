@@ -81,4 +81,6 @@ Accepted (not fixed):
 - These packages run only when the Prisma CLI loads our own configuration (e.g. `prisma migrate deploy` at container start). They never process user input, so the vulnerable code paths are not reachable by API clients.
 - Re-evaluate when upgrading Prisma.
 
+CI runs `npm run audit:check` ([scripts/audit-check.mjs](../scripts/audit-check.mjs)) on every pull request and on `main`. It fails on any high or critical advisory that is not in the script's reviewed list, so a new vulnerable dependency blocks the merge. To accept an advisory, add its GHSA ID with a reason to the script and to the list above.
+
 Never run `npm audit fix --force`: it upgrades major versions (including Prisma) without review.

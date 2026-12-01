@@ -35,6 +35,20 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Fails on any high or critical advisory that is not reviewed in scripts/audit-check.mjs (see docs/security.md).
+      - run: npm run audit:check
+
   migrations:
     name: Migrations apply and match schema
     runs-on: ubuntu-latest
