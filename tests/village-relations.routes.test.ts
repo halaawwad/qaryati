@@ -9,6 +9,8 @@ const service = vi.hoisted(() => ({
   addName: vi.fn(),
   updateName: vi.fn(),
   removeName: vi.fn(),
+  verifyName: vi.fn(),
+  rejectName: vi.fn(),
   addNearby: vi.fn(),
   removeNearby: vi.fn(),
 }));
@@ -45,6 +47,8 @@ beforeEach(() => {
   service.addName.mockResolvedValue({ id: nameId });
   service.updateName.mockResolvedValue({ id: nameId });
   service.removeName.mockResolvedValue(undefined);
+  service.verifyName.mockResolvedValue({ id: nameId, verificationStatus: 'VERIFIED' });
+  service.rejectName.mockResolvedValue({ id: nameId, verificationStatus: 'REJECTED' });
   service.addNearby.mockResolvedValue({ id: relationId });
   service.removeNearby.mockResolvedValue(undefined);
 });
@@ -101,5 +105,59 @@ describe('the other alternate-name and nearby-place endpoints are unchanged', ()
     const response = await request(app)[method](path).send(body);
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe.each([
+  { decision: 'verify', method: service.verifyName, other: service.rejectName },
+  { decision: 'reject', method: service.rejectName, other: service.verifyName },
+])('POST an alternate name /$decision is REVIEWER and ADMIN only', ({ decision, method, other }) => {
+  const path = `${deleteName}/${decision}`;
+
+  it('returns 401 without a token', async () => {
+    const response = await request(app).post(path).send({ version: 1 });
+
+    expect(response.status).toBe(401);
+    expect(method).not.toHaveBeenCalled();
+  });
+
+  it('returns 403 FORBIDDEN for an EDITOR, and does not call the service', async () => {
+    const response = await request(app).post(path).set('Authorization', `Bearer ${token('EDITOR')}`).send({ version: 1 });
+
+    expect(response.status).toBe(403);
+    expect(response.body.error.code).toBe('FORBIDDEN');
+    expect(method).not.toHaveBeenCalled();
+  });
+
+  it.each(['REVIEWER', 'ADMIN'])('returns 200 with the name for a %s, and passes the ids, version and actor', async (role) => {
+    method.mockClear();
+    const response = await request(app).post(path).set('Authorization', `Bearer ${token(role)}`).send({ version: 3 });
+
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ id: nameId });
+    expect(method).toHaveBeenCalledTimes(1);
+    expect(method.mock.calls[0]).toEqual([villageId, nameId, 3, expect.objectContaining({ userId: actorId, role })]);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['no version', {}],
+    ['a version that is not a positive integer', { version: 0 }],
+    ['an unknown field', { version: 1, verificationStatus: 'VERIFIED' }],
+  ])('returns 400 for %s, and does not call the service', async (_what, body) => {
+    const response = await request(app).post(path).set('Authorization', `Bearer ${token('REVIEWER')}`).send(body);
+
+    expect(response.status).toBe(400);
+    expect(method).not.toHaveBeenCalled();
+  });
+
+  it('returns 400 for an id that is not a UUID', async () => {
+    const response = await request(app)
+      .post(`/api/v1/villages/${villageId}/names/not-a-uuid/${decision}`)
+      .set('Authorization', `Bearer ${token('REVIEWER')}`)
+      .send({ version: 1 });
+
+    expect(response.status).toBe(400);
+    expect(method).not.toHaveBeenCalled();
   });
 });

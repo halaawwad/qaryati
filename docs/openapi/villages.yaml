@@ -25,6 +25,7 @@ info:
     | `DELETE /villages/{id}` | `ADMIN` |
     | `POST /villages/{id}/names` | `EDITOR`, `REVIEWER`, `ADMIN` |
     | `PATCH /villages/{id}/names/{nameId}` | `REVIEWER` and `ADMIN` for any name; `EDITOR` only for a name they created that is still `PENDING` (see the endpoint) |
+    | `POST /villages/{id}/names/{nameId}/verify`, `POST /villages/{id}/names/{nameId}/reject` | `REVIEWER`, `ADMIN` |
     | `DELETE /villages/{id}/names/{nameId}` | `ADMIN` |
     | `POST /villages/{id}/nearby` | `EDITOR`, `REVIEWER`, `ADMIN` |
     | `DELETE /villages/{id}/nearby/{relationId}` | `ADMIN` |
@@ -783,6 +784,102 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /villages/{id}/names/{nameId}/verify:
+    post:
+      tags: [Alternate names]
+      summary: Verify an alternate name
+      operationId: verifyVillageName
+      description: |
+        Sets the name's `verificationStatus` to `VERIFIED`. Only a `REVIEWER` or an `ADMIN` may do this; an
+        `EDITOR` gets 403 `FORBIDDEN`. It works exactly like [verifying a village](#operation/verifyVillage):
+
+        - The body needs the `version` the client last read. A stale `version` returns 409 `VERSION_CONFLICT`
+          and nothing is written.
+        - The decision is a change like any other: `version` is incremented, and one `VERIFY` row is written to
+          the audit log in the same transaction, with the name before and after.
+        - Deciding the same thing again is not a no-op, as for a village: with the current `version` it succeeds,
+          increments `version` and is audited again; with the old `version` it is a 409.
+        - A missing or deleted village, and a name that is missing, deleted or belongs to another village, return
+          404 before the `version` is looked at.
+
+        Editing a verified name later (`PATCH`) sends it back to `PENDING`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VillageId'
+        - $ref: '#/components/parameters/NameId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VillageVersionRequest' }
+            example: { version: 1 }
+      responses:
+        '200':
+          description: The verified name.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VillageNameRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The village or the name does not exist, is deleted, or the name belongs to another village (`NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: { code: NOT_FOUND, message: Village name not found, details: [], requestId: 2b7e-example }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /villages/{id}/names/{nameId}/reject:
+    post:
+      tags: [Alternate names]
+      summary: Reject an alternate name
+      operationId: rejectVillageName
+      description: |
+        Sets the name's `verificationStatus` to `REJECTED`, for `REVIEWER` and `ADMIN` only, with the same
+        rules as [verifying a name](#operation/verifyVillageName) (`version`, 404 before 409, one `REJECT`
+        audit row in the same transaction). The name is not deleted: it stays, as `REJECTED`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VillageId'
+        - $ref: '#/components/parameters/NameId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VillageVersionRequest' }
+            example: { version: 1 }
+      responses:
+        '200':
+          description: The rejected name.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VillageNameRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The village or the name does not exist, is deleted, or the name belongs to another village (`NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
   /villages/{id}/nearby/{relationId}:
