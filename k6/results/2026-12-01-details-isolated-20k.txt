@@ -1,0 +1,26 @@
+k6 village details: details-isolated
+  target:   http://app:3000/api/v1/villages/{idOrSlug}
+  load:     20 VUs, 60s (constant-vus)
+  dataset:  20014 villages, 26068 village_names, trgm indexes: 4; 20000 perf- seed=1 + 14 real; code=main@5125d27, isolated Compose project qaryati-perf (own database), UNION search and the trigram indexes
+
+overall (the setup requests are not included)
+  requests:    20232
+  throughput:  330.68 req/s
+  avg:         58.8 ms
+  p50:         52.2 ms
+  p95:         95.6 ms
+  p99:         143.6 ms
+  max:         335.2 ms
+  error rate:  0.00 % (an expected 404 is not an error)
+  checks ok:   100.00 %
+
+per request kind (not_found answers 404 on purpose)
+  kind       requests    req/s        avg        p50        p95        p99        max   errors
+  uuid           8227    134.5    56.5 ms    50.1 ms    91.5 ms   137.5 ms   335.2 ms   0.00 %
+  slug           7920    129.4    56.6 ms    50.2 ms    92.3 ms   131.3 ms   280.3 ms   0.00 %
+  not_found      4085     66.8    67.5 ms    61.1 ms   106.8 ms   161.3 ms   306.9 ms   0.00 %
+conditions (same procedure and the same quiet-machine gate for every measurement):
+  in the 30 s before the warm-up: average CPU 12 %, lowest free RAM 694 MB
+  chrome processes: 0
+  msedge processes: 6
+  procedure: app recreated, ANALYZE, quiet-machine gate, 15s warm-up (discarded), then 60s measured
