@@ -4,7 +4,7 @@ const db = vi.hoisted(() => ({ queryRaw: vi.fn() }));
 vi.mock('../src/shared/db.js', () => ({ prisma: { $queryRaw: db.queryRaw } }));
 vi.mock('../src/shared/cache.js', () => ({ redis: {} }));
 import { populationGrowthRepository, type GrowthRow } from '../src/modules/population/population-growth.repository.js';
-import { PopulationGrowthService } from '../src/modules/population/population-growth.service.js';
+import { PopulationGrowthService, percentChange } from '../src/modules/population/population-growth.service.js';
 
 const villageId = '22222222-2222-4222-8222-222222222222';
 const sourceId = '33333333-3333-4333-8333-333333333333';
@@ -52,6 +52,21 @@ describe('population growth service', () => {
   it('returns 404 when the village does not exist or is deleted (no rows)', async () => {
     const service = new PopulationGrowthService({ growth: async () => [] });
     await expect(service.get(villageId)).rejects.toMatchObject({ statusCode: 404, code: 'NOT_FOUND' });
+  });
+});
+
+describe('percentChange', () => {
+  it('rounds half away from zero like PostgreSQL ROUND(numeric, 2), also for negative growth', () => {
+    expect(percentChange(20000, 19999)).toBe(-0.01); // -0.005 %: Math.round would give -0
+    expect(percentChange(20000, 20001)).toBe(0.01); // +0.005 %
+    expect(percentChange(20100, 19999)).toBe(-0.5); // -0.50248 %
+    expect(percentChange(11581, 11805)).toBe(1.93);
+    expect(percentChange(500, 500)).toBe(0);
+  });
+
+  it('is null when the base population is zero or negative', () => {
+    expect(percentChange(0, 100)).toBeNull();
+    expect(percentChange(-5, 100)).toBeNull();
   });
 });
 

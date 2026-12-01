@@ -220,10 +220,11 @@ paths:
         oldest first, and computes the change from the previous recorded year
         with the PostgreSQL LAG() window function (parameterized raw SQL).
         previousYear is the previous year that has a record, which need not be
-        the calendar year before. percentChange is rounded to two decimals and
-        null when there is no previous year. summary compares the first and last
-        year and is null with fewer than two years. A missing or soft-deleted
-        village returns 404.
+        the calendar year before. percentChange is rounded to two decimals, half
+        away from zero (PostgreSQL ROUND), and is null when there is no previous
+        year or the previous population is zero. summary compares the first and
+        last year with the same rounding, and is null with fewer than two years.
+        A missing or soft-deleted village returns 404.
       parameters:
         - name: villageId
           in: path

@@ -23,6 +23,21 @@ export interface PopulationGrowth {
   } | null;
 }
 
+/**
+ * Percentage change to two decimals, rounded half away from zero exactly like PostgreSQL's
+ * ROUND(numeric, 2) used for each year, so the summary and the yearly values never disagree
+ * (Math.round would turn -0.005 into -0 instead of -0.01). Integer arithmetic avoids float error.
+ * null when the base is not positive (population is always positive, but a zero base has no percentage).
+ */
+export function percentChange(from: number, to: number): number | null {
+  if (from <= 0) return null;
+  const numerator = BigInt(to - from) * 10000n;
+  const base = BigInt(from);
+  const magnitude = (2n * (numerator < 0n ? -numerator : numerator) + base) / (2n * base);
+  const hundredths = numerator < 0n ? -magnitude : magnitude;
+  return Number(hundredths) / 100;
+}
+
 function toPoint(row: GrowthRow): GrowthPoint {
   return {
     referenceYear: row.reference_year as number,
@@ -52,9 +67,7 @@ export class PopulationGrowthService {
           fromYear: first.referenceYear,
           toYear: last.referenceYear,
           change: last.population - first.population,
-          percentChange: first.population > 0
-            ? Math.round(((last.population - first.population) * 10000) / first.population) / 100
-            : null,
+          percentChange: percentChange(first.population, last.population),
         }
       : null;
 
