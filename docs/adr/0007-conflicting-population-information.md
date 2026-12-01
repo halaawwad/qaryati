@@ -2,12 +2,11 @@
 
 ## Status
 
-Proposed for team review; merging the implementation does not accept this ADR.
-Sourced Population CRUD and review, preferred selection and default reads,
-version exhaustion protection, and Population Change Request submission,
-listing, detail, approval, rejection and withdrawal have been merged into main
-(including PRs #56–#59). The implementation's merge does not establish that the
-team has accepted this ADR.
+Accepted (team decision, December 1, 2026). Sourced Population CRUD and review,
+preferred selection and default reads, version exhaustion protection, and
+Population Change Request submission, listing, detail, approval, rejection and
+withdrawal are merged into main (including PRs #56–#59), and the team accepted
+this decision in the final review before submission.
 
 ## Context
 

@@ -13,6 +13,7 @@ This page collects the internal engineering choices the course leaves to the tea
 | Configuration and environments | [7](#7-configuration-and-environments) |
 | Testing | [8](#8-testing) |
 | Security configuration | [9](#9-security-configuration) |
+| Team agreements versus the final implementation | [10](#10-team-agreements-versus-the-final-implementation) |
 
 ## 1. Module boundaries and architecture
 
@@ -87,3 +88,30 @@ If Redis is down, rate limiting lets requests through with a warning, and the ge
 ## 9. Security configuration
 
 Password hashing (bcrypt, cost 12), token lifetimes (15-minute access JWT, 7-day rotating refresh token), CORS, rate limits and secret handling are described in [security.md](security.md) and [ADR 0004](adr/0004-authentication-tokens.md).
+
+## 10. Team agreements versus the final implementation
+
+The team split the work in October 2026 and agreed on a feature list per member. A final audit on 2026-12-01 compared that list with `main`. This section records where the result differs from the plan, and why, so the differences are decisions rather than gaps nobody noticed.
+
+### Built as agreed, or added during the final review
+
+| Agreement | Final state |
+|---|---|
+| Population as history, not one number | 2017–2026 figures for every seeded village, one preferred record per year. They are PCBS mid-year population **projections** (published 2021), not census counts, and are stored with `isEstimate = true` ([database.md](database.md)) |
+| Population growth with a window function | `GET /villages/:villageId/population-growth` computes year-over-year change with `LAG()` in raw SQL |
+| Village statistics with raw SQL | `GET /villages/:id/statistics` counts landmarks and facilities per type with `GROUP BY` in raw SQL |
+| Verification for every content type | Verify / reject endpoints for villages, alternate names, sources, population records, events, landmarks, heritage, economy and facilities |
+| No duplicate alternate names | Checked in the service and enforced by a partial unique index, so two requests at the same moment cannot both succeed |
+| Nearby villages | Distance search with Haversine in raw SQL; relations to a deleted village are hidden in both directions |
+| Dependency audit | CI fails on any unreviewed high or critical npm advisory ([security.md](security.md)) |
+
+### Deliberately different from the plan
+
+| Agreement | Decision | Why |
+|---|---|---|
+| Redis cache for village reads | Not built. Redis caches only the external geo lookups | The measured search bottleneck was a sequential scan, fixed with trigram indexes and a `UNION` (908 ms → 176 ms median). A read cache would add invalidation on every edit and review for little gain ([section 5](#5-caching)). The village-details k6 scenario confirms it: 20 virtual users read villages by id and slug at 360 requests per second with a p95 of 81 ms and no errors, with no cache ([performance.md](performance.md#village-details-scenario)). Caching becomes the next step only if a later measurement shows a bottleneck that indexes cannot fix |
+| Change requests for every content type | Implemented for population records only. For villages and the content modules, an `EDITOR` who edits a reviewed record gets `403 CHANGE_REQUEST_REQUIRED`, and a `REVIEWER` or `ADMIN` makes the change directly | Each entity type needs its own proposal validation and apply step inside the same transaction as the audit. Population, where conflicting sources are the core problem ([ADR 0007](adr/0007-conflicting-population-information.md)), was done first; the other types are planned and the table already supports them (`entity_type`, `entity_id`) |
+| A repeated review behaves the same everywhere | Villages, alternate names and the five content modules bump `version` and audit a repeated verify or reject. Sources and population records treat it as a no-op, with one exception: re-verifying a `VERIFIED` population record that has `needs_review` set clears the flag, refreshes `verified_by_id` / `verified_at`, bumps `version` and writes an audit row | Both are safe under optimistic locking; the modules were built in parallel and the difference was found in the final audit, too late to change without risk. It is documented per endpoint in the OpenAPI files |
+| Rich content for every seeded village | Four villages have population records only; coordinates are only stored where a cited source gives them | The dataset policy is real, sourced data only: a value that cannot be verified stays empty instead of being invented |
+| Instant role changes | An access token keeps its role for up to 15 minutes after an admin changes the role; refresh tokens are revoked on deactivation | Checking the user on every request would add a database query to every protected call; accepted in [security.md](security.md), finding 7 |
+
