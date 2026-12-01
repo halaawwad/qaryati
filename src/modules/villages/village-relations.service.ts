@@ -70,6 +70,19 @@ function nearbyConstraintViolation(err: unknown): AppError | null {
   return null;
 }
 
+function nameExists(): AppError {
+  return new AppError(409, 'VILLAGE_NAME_EXISTS', 'This village already has this name in this language', [
+    { field: 'name', message: 'Name already exists for this village and language' },
+  ]);
+}
+
+/** The unique index on (village_id, language, lower(name)) is an expression index, so Prisma reports it as P2002. */
+function nameUniqueViolation(err: unknown): AppError | null {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return null;
+  const target = String(err.meta?.target ?? '');
+  return target.includes('village_names_unique_active_name_idx') || target.includes('lower(name') ? nameExists() : null;
+}
+
 function toNameResponse(row: VillageName): VillageNameResponse {
   const { createdById: _createdById, updatedById: _updatedById, deletedAt: _deletedAt, ...name } = row;
   return name;
@@ -119,15 +132,12 @@ async function assertNameRules(
     throw unprocessable('SOURCE_NOT_FOUND', 'sourceId', 'Source does not exist');
   }
 
-  // village_names has no unique constraint, so duplicates are prevented here, inside the transaction.
-  // This is not race-proof: two requests adding the same name at the same moment can both pass this check
-  // (READ COMMITTED doesn't see the other's uncommitted insert). Closing that gap needs a unique index
-  // (e.g. on village_id, language, lower(name) WHERE deleted_at IS NULL), which is a schema change.
+  // Checked here for a clear error; the unique index village_names_unique_active_name_idx
+  // (village_id, language, lower(name) WHERE deleted_at IS NULL) is the backstop for two requests
+  // at the same moment, translated by nameUniqueViolation below.
   if (changes.name !== undefined || changes.language !== undefined) {
     if (await writes.nameTaken(villageId, name, language, current?.id)) {
-      throw new AppError(409, 'VILLAGE_NAME_EXISTS', 'This village already has this name in this language', [
-        { field: 'name', message: 'Name already exists for this village and language' },
-      ]);
+      throw nameExists();
     }
   }
 }
@@ -142,14 +152,14 @@ export class VillageRelationsService {
 
   /** New names start as PENDING at version 1 (database defaults). */
   async addName(villageId: string, input: CreateVillageNameInput, actor: WriteActor): Promise<VillageNameResponse> {
-    return this.repository.transaction(async (writes, tx) => {
+    return this.withNameGuard(() => this.repository.transaction(async (writes, tx) => {
       await ensureVillageActive(this.repository, tx, villageId);
       await assertNameRules(writes, villageId, input, null);
 
       const created = await writes.createName({ ...input, villageId, createdById: actor.userId });
       await this.recordAudit(tx, actor, 'village_name', AuditAction.CREATE, created.id, null, created);
       return toNameResponse(created);
-    });
+    }));
   }
 
   /** Any edit bumps version and sends the name back to PENDING for review. */
@@ -161,7 +171,7 @@ export class VillageRelationsService {
   ): Promise<VillageNameResponse> {
     const { version, ...changes } = input;
 
-    return this.repository.transaction(async (writes, tx) => {
+    return this.withNameGuard(() => this.repository.transaction(async (writes, tx) => {
       await ensureVillageActive(this.repository, tx, villageId);
       const before = await loadName(writes, villageId, nameId);
       // 404 (above), then 403, then 409: the same order as for a village. An editor may only edit a name they
@@ -189,7 +199,16 @@ export class VillageRelationsService {
 
       await this.recordAudit(tx, actor, 'village_name', AuditAction.UPDATE, nameId, before, after);
       return toNameResponse(after);
-    });
+    }));
+  }
+
+  /** Turns the unique-index backstop into the same 409 the pre-check gives. */
+  private async withNameGuard<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (err) {
+      throw nameUniqueViolation(err) ?? err;
+    }
   }
 
   /** Soft delete: the name stays for history but disappears from village details and search. */
