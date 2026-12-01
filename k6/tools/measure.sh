@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One k6 read measurement of GET /api/v1/villages, always with the same procedure.
+# One k6 measurement (village search, village writes or village details), always with the same procedure.
 #
 # Usage (from anywhere): k6/tools/measure.sh <label> <date> "<code description>"
 #   label: free text used in the file names, e.g. before | after-indexes | after-union
@@ -15,6 +15,8 @@
 # (or ADMIN_EMAIL / ADMIN_PASSWORD) is used to log in, and the growth of audit_logs during the measured run
 # is compared with the number of successful writes. It needs the village write endpoints and cleans up
 # with `npm run perf:clean`.
+# SCENARIO=details runs k6/village-details.js (GET /villages/{id} and /villages/{slug}, including 404s): read-only,
+# no login, no totals check; it needs the perf data (npm run perf:data) because it reads perf- villages.
 #
 # Quiet-machine gate: the machine is sampled for 30 s (average CPU, lowest free RAM). If CPU is above
 # MAX_CPU or free RAM is below MIN_RAM_MB it waits a minute and checks again, up to MAX_WAIT_MIN minutes,
@@ -45,7 +47,8 @@ SCENARIO="${SCENARIO:-search}"
 case "$SCENARIO" in
   search) K6_SCRIPT=village-search.js ;;
   writes) K6_SCRIPT=village-writes.js ;;
-  *) echo "SCENARIO must be search or writes"; exit 2 ;;
+  details) K6_SCRIPT=village-details.js ;;
+  *) echo "SCENARIO must be search, writes or details"; exit 2 ;;
 esac
 K6_NETWORK="${K6_NETWORK:-$(basename "$ROOT" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')_default}"
 

@@ -1,6 +1,6 @@
 # Village search performance
 
-This page records the village list search (`GET /api/v1/villages?search=`) measurements and the completed [Village write scenario](#write-scenario). A separate isolated [Source and Population write scenario](#source-and-population-write-scenario) has also been measured.
+This page records the village list search (`GET /api/v1/villages?search=`) measurements and the completed [Village write scenario](#write-scenario). A separate isolated [Source and Population write scenario](#source-and-population-write-scenario) has also been measured. The [village details scenario](#village-details-scenario) measures `GET /api/v1/villages/{idOrSlug}`.
 
 **Summary:** with 20,014 villages and 26,068 alternate names, the median request went from 908 ms to 176 ms and throughput from 22.7 to 108.7 requests per second, with no errors and identical search results. Trigram indexes alone gave a modest gain; the search query also had to be rewritten as a `UNION` before Postgres would use them for `villages`.
 
@@ -172,3 +172,42 @@ The slowest single request was a `create` at 1,103 ms; every other request finis
 - **Closed-loop, small hardware.** Twenty virtual users each wait for their answer before the next request, so the request rate follows from the latencies, on a laptop with the database, the application and the load generator on the same machine. Absolute numbers will differ elsewhere.
 
 `npm run perf:clean` removes the `perf-` and `perf-w-` villages, their alternate names and their audit rows afterwards. `SCENARIO=writes k6/tools/measure.sh` reruns the measurement with the same procedure (see the [tools README](../k6/tools/README.md)).
+
+## Village details scenario
+
+[`k6/village-details.js`](../k6/village-details.js) measures `GET /api/v1/villages/{idOrSlug}`: a village by id, by slug, and ids and slugs that do not exist. It reads only, so it needs no login and writes nothing. It was run on `main` at `74dfd63` (the `UNION` search and the trigram indexes are in place; the details endpoint itself was not changed for this measurement), on 2026-12-01.
+
+**What it does.** `setup()` collects real ids and slugs through the list endpoint: 10 random pages of 100 villages (1,000 synthetic `perf-` villages) and the oldest 100 villages, of which 14 are the real ones with alternate names, population records and nearby places. Each iteration picks one kind by weight: `by_id` 35 %, `by_slug` 35 %, `real_by_id` 5 %, `real_by_slug` 5 %, `not_found_id` 10 % (a well-formed UUID that no village has) and `not_found_slug` 10 %. A 404 for the two `not_found` kinds is the correct answer, so it is declared an expected response and is not an error; a 404 for a village that exists, or any other status, is. The setup requests are tagged and not part of the numbers.
+
+**Setup.** The same as for the search and write measurements: 20 virtual users, 60 s measured after a 15 s warm-up that is discarded, the same 20,014 villages and 26,068 alternate names, the same machine and Docker stack, `RATE_LIMIT_ENABLED=false` locally for the run only, and the same quiet-machine gate. The gate was passed on the third check: average CPU 20 % (the limit), lowest free RAM 1,278 MB; Chrome was closed, but 7 Edge processes were still running. An earlier attempt the same day did not start: for 10 minutes the machine stayed above the limit (CPU 28 to 50 %, free RAM 429 to 630 MB), so nothing was measured.
+
+### Results
+
+20 virtual users for 60 s: 22,018 requests, **360.10 requests per second**, **0 errors**, all 44,036 checks passed.
+
+| | p50 | p95 | p99 | Average | Max | Requests |
+|---|---|---|---|---|---|---|
+| **All requests** | **50.1 ms** | **81.2 ms** | **100.4 ms** | 54.0 ms | 218.9 ms | 22,018 |
+| `by_id` | 48.6 ms | 78.1 ms | 95.8 ms | 51.9 ms | 181.2 ms | 7,570 |
+| `by_slug` | 48.7 ms | 78.8 ms | 93.2 ms | 52.0 ms | 218.9 ms | 7,833 |
+| `real_by_id` | 48.7 ms | 78.5 ms | 90.7 ms | 52.3 ms | 132.6 ms | 1,047 |
+| `real_by_slug` | 48.6 ms | 77.1 ms | 91.7 ms | 51.5 ms | 137.2 ms | 1,091 |
+| `not_found_id` (404 expected) | 58.1 ms | 91.5 ms | 117.3 ms | 61.9 ms | 185.3 ms | 2,238 |
+| `not_found_slug` (404 expected) | 58.7 ms | 92.4 ms | 122.5 ms | 62.4 ms | 156.9 ms | 2,239 |
+
+[Result](../k6/results/2026-12-01-details-20k.txt) and [raw k6 output](../k6/results/2026-12-01-details-20k.json).
+
+**What the numbers show.**
+- By id and by slug cost the same (about 52 ms on average, p95 about 78 ms). The real villages, which have more related rows, were not slower than the synthetic ones in this run, but they are only 10 % of the requests and 14 distinct villages, so that comparison is weak.
+- A request for a village that does not exist is about 10 ms slower on average (about 62 ms against 52 ms) than one that exists. This run does not say why; the 404 path was not profiled.
+
+### Caveats
+
+- **One run of 60 s.** The same allowance as for the other measurements applies (about ±10 %); do not read a difference of a few milliseconds as real. The 10 ms gap for 404s is larger than that, but it comes from one run.
+- **The gate was passed on the limit.** Average CPU was exactly 20 % and 7 Edge processes were running, so other load on the machine may have added to the latencies.
+- **Closed-loop, small hardware.** Twenty virtual users each wait for their answer before the next request, on a laptop with the database, the application and the load generator on the same machine. Absolute numbers will differ elsewhere.
+- **A limited set of ids.** Requests draw from 1,000 synthetic and 14 real villages, so after the warm-up most rows are in the database's cache. A read of a cold, rarely used village is not represented.
+- **No baseline.** Nothing was changed in the details endpoint, so there is nothing to compare these numbers with yet; they are a reference for later changes.
+- **Rate limiting was off** for the run, as for the other measurements. The real limits are not part of these numbers.
+
+`SCENARIO=details k6/tools/measure.sh` reruns the measurement with the same procedure (see the [tools README](../k6/tools/README.md)). `npm run perf:clean` removes the `perf-` villages afterwards.
