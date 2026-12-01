@@ -192,6 +192,49 @@ export class VillageRelationsService {
     });
   }
 
+  /**
+   * Review decisions on an alternate name, the same as for a village: the role check is on the route
+   * (REVIEWER, ADMIN); here a missing or deleted village or name is 404, then a stale `version` is 409.
+   * Each decision bumps `version`; deciding the same thing again with the current version is allowed and
+   * is recorded again, exactly like verify and reject on a village.
+   */
+  verifyName(villageId: string, nameId: string, version: number, actor: WriteActor): Promise<VillageNameResponse> {
+    return this.decideName(villageId, nameId, version, VerificationStatus.VERIFIED, AuditAction.VERIFY, actor);
+  }
+
+  rejectName(villageId: string, nameId: string, version: number, actor: WriteActor): Promise<VillageNameResponse> {
+    return this.decideName(villageId, nameId, version, VerificationStatus.REJECTED, AuditAction.REJECT, actor);
+  }
+
+  private async decideName(
+    villageId: string,
+    nameId: string,
+    version: number,
+    status: VerificationStatus,
+    action: AuditAction,
+    actor: WriteActor,
+  ): Promise<VillageNameResponse> {
+    return this.repository.transaction(async (writes, tx) => {
+      await ensureVillageActive(this.repository, tx, villageId);
+      const before = await loadName(writes, villageId, nameId);
+      if (before.version !== version) throw versionConflict(before.version, 'village name');
+
+      const changed = await writes.updateNameIfVersion(nameId, version, { verificationStatus: status }, actor.userId);
+      if (changed === 0) {
+        // Changed or deleted by a concurrent request after loadName.
+        const current = await writes.findNameById(nameId);
+        if (!current || current.deletedAt) throw nameNotFound();
+        throw versionConflict(current.version, 'village name');
+      }
+
+      const after = await writes.findNameById(nameId);
+      if (!after) throw nameNotFound();
+
+      await this.recordAudit(tx, actor, 'village_name', action, nameId, before, after);
+      return toNameResponse(after);
+    });
+  }
+
   /** Soft delete: the name stays for history but disappears from village details and search. */
   async removeName(villageId: string, nameId: string, actor: WriteActor): Promise<void> {
     await this.repository.transaction(async (writes, tx) => {
