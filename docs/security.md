@@ -76,7 +76,7 @@ Fixed:
 - zod: memory exhaustion on oversized collections, updated from 4.6.5 to 4.6.7.
 
 Accepted (not fixed):
-- prisma → @prisma/config → deepmerge-ts and effect (4 high findings).
+- prisma → @prisma/config → deepmerge-ts and effect (4 high findings from two advisories: deepmerge-ts < 8.0.0 stack exhaustion, GHSA-ggr8-5vv4-36mx, and effect ≤ 3.22.0 ReDoS, GHSA-7589-6fvf-x4pw). Re-checked with `npm audit` on 2026-12-01: still the only findings.
 - The only available fix is upgrading to Prisma 7, a breaking change; we deliberately pin Prisma 6.
 - These packages run only when the Prisma CLI loads our own configuration (e.g. `prisma migrate deploy` at container start). They never process user input, so the vulnerable code paths are not reachable by API clients.
 - Re-evaluate when upgrading Prisma.

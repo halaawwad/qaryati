@@ -266,7 +266,7 @@ Shared columns on content tables:
 | Column | Purpose |
 |---|---|
 | `verification_status` | `PENDING`, `VERIFIED` or `REJECTED`; new content starts as `PENDING` |
-| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where the endpoint compares the client's version before writing and returns `409 Conflict` when it is stale. On `main`: update / verify / reject on villages, population records and the five content tables, alternate-name update, sources update / delete / verify / reject, choosing the preferred population record, and geo enrichment; these also increment it. Other soft deletes do not check or increment it |
+| `version` | Starts at 1. The column alone does not prevent lost updates: optimistic locking works only where the endpoint compares the client's version before writing and returns `409 Conflict` when it is stale. On `main`: update / verify / reject on villages, population records and the five content tables, alternate-name update, sources update / delete / verify / reject, choosing the preferred population record, and geo enrichment. Writes that change the row increment it; a repeated review with the same outcome is a no-op for sources and population records (see [architecture.md](architecture.md#5-api-conventions)). Other soft deletes do not check or increment it |
 | `deleted_at` | Soft delete; rows are hidden, not removed. Tables without this column (for example `nearby_places`, the reference tables, `users` and `refresh_tokens`) are not soft-deleted |
 | `created_by_id`, `updated_by_id` | References to `users` (lines omitted above to keep the diagram readable) |
 | `source_id` | Reference to `sources` for provenance |
