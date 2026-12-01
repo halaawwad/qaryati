@@ -268,6 +268,10 @@ model VillageName {
   @@index([sourceId])
   @@index([createdById])
   @@index([updatedById])
+  // Not expressible in Prisma: a partial unique index created in the migration 20261201120000_village_names_unique_active,
+  //   UNIQUE (village_id, language, lower(name)) WHERE deleted_at IS NULL
+  // It stops two active names with the same text (ignoring case) in the same language for one village. Do not
+  // remove it when editing this model: `prisma migrate dev` may propose dropping it, because it is not in this file.
   // Trigram index for alternate-name search; see the villages model.
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "village_names_name_trgm_idx")
   @@map("village_names")
