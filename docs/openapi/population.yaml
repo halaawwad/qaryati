@@ -211,6 +211,76 @@ paths:
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '429': { $ref: '#/components/responses/Error' }
         '500': { $ref: '#/components/responses/Error' }
+  "/api/v1/villages/{villageId}/population-growth":
+    get:
+      operationId: getVillagePopulationGrowth
+      summary: Year-over-year population growth of a village
+      description: >-
+        Public. Uses the preferred, non-deleted population record of each year,
+        oldest first, and computes the change from the previous recorded year
+        with the PostgreSQL LAG() window function (parameterized raw SQL).
+        previousYear is the previous year that has a record, which need not be
+        the calendar year before. percentChange is rounded to two decimals and
+        null when there is no previous year. summary compares the first and last
+        year and is null with fewer than two years. A missing or soft-deleted
+        village returns 404.
+      parameters:
+        - name: villageId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+          example: 22222222-2222-4222-8222-222222222222
+      responses:
+        '200':
+          description: Growth series of the village.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ data ]
+                properties:
+                  data:
+                    type: object
+                    required: [ villageId, records, summary ]
+                    properties:
+                      villageId: { type: string, format: uuid }
+                      records:
+                        type: array
+                        items:
+                          type: object
+                          required: [ referenceYear, population, isEstimate, sourceId, previousYear, previousPopulation, change, percentChange ]
+                          properties:
+                            referenceYear: { type: integer }
+                            population: { type: integer }
+                            isEstimate: { type: boolean }
+                            sourceId: { type: string, format: uuid }
+                            previousYear: { type: integer, nullable: true }
+                            previousPopulation: { type: integer, nullable: true }
+                            change: { type: integer, nullable: true }
+                            percentChange: { type: number, nullable: true }
+                      summary:
+                        type: object
+                        nullable: true
+                        required: [ fromYear, toYear, change, percentChange ]
+                        properties:
+                          fromYear: { type: integer }
+                          toYear: { type: integer }
+                          change: { type: integer }
+                          percentChange: { type: number, nullable: true }
+              example:
+                data:
+                  villageId: '22222222-2222-4222-8222-222222222222'
+                  records:
+                    - { referenceYear: 2017, population: 11581, isEstimate: true, sourceId: '11111111-1111-4111-8111-111111111111', previousYear: null, previousPopulation: null, change: null, percentChange: null }
+                    - { referenceYear: 2018, population: 11805, isEstimate: true, sourceId: '11111111-1111-4111-8111-111111111111', previousYear: 2017, previousPopulation: 11581, change: 224, percentChange: 1.93 }
+                  summary: { fromYear: 2017, toYear: 2018, change: 224, percentChange: 1.93 }
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/RequestId"
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/Error' }
+        '500': { $ref: '#/components/responses/Error' }
   "/api/v1/population-records/{id}":
     delete:
       operationId: deletePopulationRecord
