@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +15,7 @@ import {
   VillageNameType,
 } from '@prisma/client';
 import { z } from 'zod';
+import { deterministicUuid, seedSources } from './seed-sources.js';
 
 const prisma = new PrismaClient();
 
@@ -158,19 +158,6 @@ const localitiesSchema = z.object({
 
 type LocalitiesData = z.infer<typeof localitiesSchema>;
 
-function deterministicUuid(input: string): string {
-  const hex = createHash('sha256').update(input).digest('hex');
-  const variant = ((Number.parseInt(hex[16] ?? '0', 16) & 0x3) | 0x8).toString(16);
-
-  return [
-    hex.slice(0, 8),
-    hex.slice(8, 12),
-    `4${hex.slice(13, 16)}`,
-    `${variant}${hex.slice(17, 20)}`,
-    hex.slice(20, 32),
-  ].join('-');
-}
-
 function childId(villageSlug: string, table: string, itemName: string): string {
   return deterministicUuid(`${villageSlug}|${table}|${itemName}`);
 }
@@ -245,36 +232,6 @@ async function seedGovernorates(): Promise<Map<string, string>> {
   }
 
   return idsByArabicName;
-}
-
-async function seedSources(data: LocalitiesData): Promise<Map<string, string>> {
-  const idsByJsonId = new Map<string, string>();
-
-  for (const source of data.sources) {
-    const id = deterministicUuid(`source:${source.id}`);
-    idsByJsonId.set(source.id, id);
-
-    await prisma.source.upsert({
-      where: { id },
-      update: {
-        title: source.title,
-        publisher: source.organization,
-        url: source.url,
-        year: source.year,
-        sourceType: SourceType.GOVERNMENT,
-      },
-      create: {
-        id,
-        title: source.title,
-        publisher: source.organization,
-        url: source.url,
-        year: source.year,
-        sourceType: SourceType.GOVERNMENT,
-      },
-    });
-  }
-
-  return idsByJsonId;
 }
 
 async function upsertLocalAuthority(
@@ -560,7 +517,7 @@ async function main(): Promise<void> {
 
   await seedAdmin();
   const governorateIdsByArabicName = await seedGovernorates();
-  const sourceIdsByJsonId = await seedSources(data);
+  const sourceIdsByJsonId = await seedSources(prisma, data.sources);
   await seedVillages(data, governorateIdsByArabicName, sourceIdsByJsonId);
 
   console.log('Seed completed with source-backed locality data.');
