@@ -638,8 +638,9 @@ paths:
         - `periodFrom` must not be after `periodTo`.
         - `sourceId`, if given, must be an existing, non-deleted source (422 `SOURCE_NOT_FOUND`).
         - The same name in the same language for the same village (case-insensitive, among non-deleted names)
-          returns 409 `VILLAGE_NAME_EXISTS`. This check is made inside the transaction but is not race-proof:
-          two requests adding the same name at the same moment can both succeed.
+          returns 409 `VILLAGE_NAME_EXISTS`. The rule is also enforced by a partial unique index in the database
+          (`village_id`, `language`, `lower(name)`, only where the name is not deleted), so when two requests add
+          the same name at the same moment exactly one is created and the other gets the same 409.
         - A missing or deleted village returns 404.
       security: [{ bearerAuth: [] }]
       parameters:

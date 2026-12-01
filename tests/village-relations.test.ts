@@ -84,6 +84,9 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
   /** Runs right before updateNameIfVersion, to simulate a concurrent request. */
   beforeNameUpdate: (() => void) | undefined;
   createNearbyError: unknown;
+  /** Thrown by createName / updateNameIfVersion, to simulate the unique index firing in a race. */
+  createNameError: unknown;
+  updateNameError: unknown;
   private nextId = 1;
 
   private newId(): string {
@@ -141,6 +144,7 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
   }
 
   async createName(data: VillageNameCreateData): Promise<VillageName> {
+    if (this.createNameError) throw this.createNameError;
     const now = new Date('2026-03-01T00:00:00Z');
     const row: VillageName = {
       id: this.newId(),
@@ -165,6 +169,7 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
 
   async updateNameIfVersion(id: string, expectedVersion: number, changes: VillageNameChanges, updatedById: string): Promise<number> {
     this.beforeNameUpdate?.();
+    if (this.updateNameError) throw this.updateNameError;
     const row = this.names.get(id);
     if (!row || row.deletedAt || row.version !== expectedVersion) return 0;
 
@@ -302,6 +307,49 @@ describe('VillageRelationsService names', () => {
 
     await service.removeName(villageA, first.id, reviewer);
     await expect(service.addName(villageA, bayta, editor)).resolves.toMatchObject({ name: 'Bayta' });
+  });
+
+  describe('the partial unique index on village_names (race between two requests)', () => {
+    const p2002 = (target: unknown) =>
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { modelName: 'VillageName', target },
+      });
+
+    it('turns the violation into the same 409 on create, however Prisma names the target', async () => {
+      for (const target of [
+        'village_names_village_language_name_active_key',
+        ['village_id', 'language', 'lower(name::text)'],
+      ]) {
+        store.createNameError = p2002(target);
+        await expect(service.addName(villageA, bayta, editor)).rejects.toMatchObject({
+          statusCode: 409,
+          code: 'VILLAGE_NAME_EXISTS',
+          details: [{ field: 'name', message: 'Name already exists for this village and language' }],
+        });
+      }
+      expect(store.names.size).toBe(0);
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('turns the violation into the same 409 on update', async () => {
+      const created = await service.addName(villageA, bayta, editor);
+      audit.entries.length = 0;
+
+      store.updateNameError = p2002('village_names_village_language_name_active_key');
+      await expect(service.updateName(villageA, created.id, { version: 1, name: 'Other' }, editor)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'VILLAGE_NAME_EXISTS',
+      });
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('does not hide a unique violation on some other constraint', async () => {
+      const other = p2002(['some_other_column']);
+      store.createNameError = other;
+      await expect(service.addName(villageA, bayta, editor)).rejects.toBe(other);
+    });
   });
 
   it('updates with the right version, bumps it, resets to PENDING and audits UPDATE', async () => {

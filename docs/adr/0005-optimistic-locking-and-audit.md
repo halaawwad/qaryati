@@ -96,10 +96,17 @@ does.
   pass safe snapshots (no secrets); decimals and dates are converted to JSON.
 - `FOR SHARE` on the village row can briefly delay a concurrent deletion of that
   village while a dependent write is in progress.
-- Rules that are only checked in code are still race-prone where the database
-  has no matching constraint. The duplicate alternate-name check is the known
-  case: two simultaneous requests can both pass it. Closing it needs a partial
-  unique index on `village_names`, which is a schema change left for later.
+- Rules that are only checked in code are race-prone where the database has no
+  matching constraint. The duplicate alternate-name check was the known case:
+  two simultaneous requests could both pass it. This is resolved by a partial
+  unique index on `village_names` (`village_id`, `language`, `lower(name)` where
+  `deleted_at IS NULL`, migration `20261201120000_village_names_unique_active`).
+  The check in code stays for a clear answer; when two requests race, the
+  database refuses the second insert, the service maps the unique violation
+  (`P2002`) to the same `409 VILLAGE_NAME_EXISTS`, and the transaction rolls back
+  so no audit row is written. Prisma cannot express a partial or expression
+  index, so the index exists only in the migration; `schema.prisma` has a
+  comment saying so. Other rules checked only in code would need the same treatment.
 - The same pattern (a `version` column, the guarded `updateMany`, and
   `recordAudit` in the same transaction) can be reused by the other modules that
   gain write endpoints.
