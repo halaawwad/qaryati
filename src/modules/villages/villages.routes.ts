@@ -165,6 +165,28 @@ villagesRouter.patch(
   relations.updateName,
 );
 
+villagesRouter.post(
+  '/:id/names/:nameId/verify',
+  authenticate,
+  requireRole(...REVIEWERS),
+  validate({
+    params: villageNameParamsSchema,
+    body: villageVersionBodySchema,
+  }),
+  relations.verifyName,
+);
+
+villagesRouter.post(
+  '/:id/names/:nameId/reject',
+  authenticate,
+  requireRole(...REVIEWERS),
+  validate({
+    params: villageNameParamsSchema,
+    body: villageVersionBodySchema,
+  }),
+  relations.rejectName,
+);
+
 villagesRouter.delete(
   '/:id/names/:nameId',
   authenticate,

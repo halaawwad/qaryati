@@ -7,6 +7,7 @@ import type {
   UpdateVillageNameInput,
   VillageIdParams,
   VillageNameParams,
+  VillageVersionInput,
 } from './villages.schemas.js';
 import type { WriteActor } from './villages.service.js';
 
@@ -30,6 +31,28 @@ export const updateName: RequestHandler = async (req, res, next) => {
   try {
     const { id, nameId } = req.params as VillageNameParams;
     const name = await villageRelationsService.updateName(id, nameId, req.body as UpdateVillageNameInput, actorOf(req));
+    res.status(200).json({ data: name });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const verifyName: RequestHandler = async (req, res, next) => {
+  try {
+    const { id, nameId } = req.params as VillageNameParams;
+    const { version } = req.body as VillageVersionInput;
+    const name = await villageRelationsService.verifyName(id, nameId, version, actorOf(req));
+    res.status(200).json({ data: name });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const rejectName: RequestHandler = async (req, res, next) => {
+  try {
+    const { id, nameId } = req.params as VillageNameParams;
+    const { version } = req.body as VillageVersionInput;
+    const name = await villageRelationsService.rejectName(id, nameId, version, actorOf(req));
     res.status(200).json({ data: name });
   } catch (err) {
     next(err);

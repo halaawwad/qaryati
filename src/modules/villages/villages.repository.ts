@@ -214,7 +214,9 @@ export interface VillageRepository {
 
   /**
    * Rows where the village is on either side of the relation.
-   * Rows recorded by a soft-deleted village (reverse direction) are excluded.
+   * A row whose other village is soft-deleted is excluded in both directions: reverse rows are recorded by that
+   * village, forward rows point at it. Places that are not villages (relatedVillageId null) stay. The rows
+   * themselves are not removed from the database.
    */
   findNearbyPlaceRows(villageId: string): Promise<NearbyPlaceRow[]>;
 
@@ -598,7 +600,12 @@ export const villageRepository: VillageRepository = {
   async findNearbyPlaceRows(villageId) {
     const rows = await prisma.nearbyPlace.findMany({
       where: {
-        OR: [{ villageId }, { relatedVillageId: villageId, village: { deletedAt: null } }],
+        OR: [
+          // Forward: recorded on this village; a place that is a village must still be active.
+          { villageId, OR: [{ relatedVillageId: null }, { relatedVillage: { deletedAt: null } }] },
+          // Reverse: recorded on the other village, which must still be active.
+          { relatedVillageId: villageId, village: { deletedAt: null } },
+        ],
       },
       orderBy: [{ distanceKm: { sort: 'asc', nulls: 'last' } }, { id: 'asc' }],
       select: {

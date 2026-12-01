@@ -1,6 +1,6 @@
 # ADR-0006: Reviewed village geo enrichment through a replaceable provider
 
-Status: Proposed for local review (November 2026).
+Status: Accepted (December 1, 2026).
 
 ## Context
 

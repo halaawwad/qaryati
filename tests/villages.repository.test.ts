@@ -241,3 +241,21 @@ describe('escapeLikePattern', () => {
     }
   });
 });
+
+describe('villageRepository.findNearbyPlaceRows', () => {
+  it('excludes a row whose other village is deleted, in both directions, but keeps places that are not villages', async () => {
+    const findMany = vi.fn().mockResolvedValue([]);
+    // The module under test reads prisma.nearbyPlace through the mocked ../shared/db.js.
+    const { prisma } = await import('../src/shared/db.js');
+    Object.assign(prisma, { nearbyPlace: { findMany } });
+
+    await villageRepository.findNearbyPlaceRows('v1');
+
+    expect(findMany.mock.calls[0]?.[0].where).toEqual({
+      OR: [
+        { villageId: 'v1', OR: [{ relatedVillageId: null }, { relatedVillage: { deletedAt: null } }] },
+        { relatedVillageId: 'v1', village: { deletedAt: null } },
+      ],
+    });
+  });
+});

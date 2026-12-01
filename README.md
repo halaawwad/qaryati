@@ -145,6 +145,20 @@ The OpenAPI documents define request bodies, responses and authorization details
 
 The [isolated k6 workload](k6/write-performance/README.md) exercises Source and Population writes at an older baseline, not Change Request approval or withdrawal. A single local 20-VU/60-second comparison reported 15,951 requests, 262.20 requests/s, p50/p95/p99 of 70.28/170.52/277.18 ms, 4,785 expected conflicts and 9,570 expected and actual audit rows, with no unexpected responses or contract failures. Rate limiting was disabled. This closed-loop laptop run is descriptive, not a production-capacity target or proof of a PostgreSQL lock wait.
 
+## Villages and alternate names: who may do what
+
+Village reads are public. Writes need a token, and the role decides what is allowed (the full table is in [`docs/openapi/villages.yaml`](docs/openapi/villages.yaml)):
+
+| Action | EDITOR | REVIEWER | ADMIN |
+|---|---|---|---|
+| Create a village, add an alternate name, record a nearby place | yes | yes | yes |
+| Edit a village or an alternate name | only their own `PENDING` one | any | any |
+| Verify or reject a village | no | yes | yes |
+| Verify or reject an alternate name (`POST /api/v1/villages/{id}/names/{nameId}/verify` and `/reject`) | no | yes | yes |
+| Delete a village, an alternate name or a nearby place | no | no | yes |
+
+Verifying or rejecting an alternate name works exactly like it does for a village. The request body carries the `version` the reviewer read; a stale one is a 409 and writes nothing. A decision increments `version` and writes one `VERIFY` or `REJECT` row to the audit log in the same transaction. A missing or deleted village or name is a 404, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
+
 ### Village Statistics
 
 `GET /api/v1/villages/:id/statistics` is public and accepts a UUID. It returns

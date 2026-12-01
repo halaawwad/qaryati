@@ -25,6 +25,7 @@ info:
     | `DELETE /villages/{id}` | `ADMIN` |
     | `POST /villages/{id}/names` | `EDITOR`, `REVIEWER`, `ADMIN` |
     | `PATCH /villages/{id}/names/{nameId}` | `REVIEWER` and `ADMIN` for any name; `EDITOR` only for a name they created that is still `PENDING` (see the endpoint) |
+    | `POST /villages/{id}/names/{nameId}/verify`, `POST /villages/{id}/names/{nameId}/reject` | `REVIEWER`, `ADMIN` |
     | `DELETE /villages/{id}/names/{nameId}` | `ADMIN` |
     | `POST /villages/{id}/nearby` | `EDITOR`, `REVIEWER`, `ADMIN` |
     | `DELETE /villages/{id}/nearby/{relationId}` | `ADMIN` |
@@ -43,8 +44,8 @@ info:
     full `before` and `after` snapshots. A rejected request writes nothing.
 
     ## Deleted villages
-    A village is soft-deleted (`deletedAt`). It disappears from every read and from the nearby lists, and
-    any write on it returns 404. Alternate names are soft-deleted too; nearby places are removed for good,
+    A village is soft-deleted (`deletedAt`). It disappears from every read and from the nearby lists (both
+    the recorded relations, in either direction, and the radius search), and any write on it returns 404. Alternate names are soft-deleted too; nearby places are removed for good,
     with the full row kept in the audit log.
 
     ## Errors
@@ -415,8 +416,10 @@ paths:
 
         - **Without `radiusKm`:** the places recorded for the village, in both directions: a relation stored
           on this village, or stored on another village that points back here. Ordered by distance (unknown
-          distances last), then id. A relation to a deleted village keeps its place name but has `village: null`.
-          Relations recorded by a deleted village are left out.
+          distances last), then id. A relation whose other village is deleted is left out, in both directions
+          (stored on this village and pointing at a deleted village, or stored on a deleted village and pointing
+          here). The relation rows are not removed from the database. A place that is not a village is never left
+          out.
         - **With `radiusKm`** (greater than 0, at most 50): the active villages with coordinates within that
           distance, nearest first, as `VillageWithinRadius` (great-circle distance, rounded to two decimals).
           The village itself is excluded. If the village has no coordinates, the answer is 422
@@ -487,8 +490,10 @@ paths:
       summary: Record a nearby place
       operationId: addNearbyPlace
       description: |
-        Records a place that is near or adjacent to the village. The body has one of two shapes; a body that
-        mixes both is rejected with 400.
+        Records a place that is near or adjacent to the village. Any `EDITOR`, `REVIEWER` or `ADMIN` may record
+        one: there is no owner rule and no verification status for nearby places (they are never `PENDING`), so
+        the rules that limit an editor's edits of a village or a name do not apply here. The body has one of two
+        shapes; a body that mixes both is rejected with 400.
 
         - **A village we have:** `relatedVillageId` and `relation`. The place name is set to that village's
           Arabic name and `placeType` to `VILLAGE`.
@@ -633,8 +638,9 @@ paths:
         - `periodFrom` must not be after `periodTo`.
         - `sourceId`, if given, must be an existing, non-deleted source (422 `SOURCE_NOT_FOUND`).
         - The same name in the same language for the same village (case-insensitive, among non-deleted names)
-          returns 409 `VILLAGE_NAME_EXISTS`. This check is made inside the transaction but is not race-proof:
-          two requests adding the same name at the same moment can both succeed.
+          returns 409 `VILLAGE_NAME_EXISTS`. The rule is also enforced by a partial unique index in the database
+          (`village_id`, `language`, `lower(name)`, only where the name is not deleted), so when two requests add
+          the same name at the same moment exactly one is created and the other gets the same 409.
         - A missing or deleted village returns 404.
       security: [{ bearerAuth: [] }]
       parameters:
@@ -781,13 +787,110 @@ paths:
               schema: { $ref: '#/components/schemas/ErrorResponse' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
 
+  /villages/{id}/names/{nameId}/verify:
+    post:
+      tags: [Alternate names]
+      summary: Verify an alternate name
+      operationId: verifyVillageName
+      description: |
+        Sets the name's `verificationStatus` to `VERIFIED`. Only a `REVIEWER` or an `ADMIN` may do this; an
+        `EDITOR` gets 403 `FORBIDDEN`. It works exactly like [verifying a village](#operation/verifyVillage):
+
+        - The body needs the `version` the client last read. A stale `version` returns 409 `VERSION_CONFLICT`
+          and nothing is written.
+        - The decision is a change like any other: `version` is incremented, and one `VERIFY` row is written to
+          the audit log in the same transaction, with the name before and after.
+        - Deciding the same thing again is not a no-op, as for a village: with the current `version` it succeeds,
+          increments `version` and is audited again; with the old `version` it is a 409.
+        - A missing or deleted village, and a name that is missing, deleted or belongs to another village, return
+          404 before the `version` is looked at.
+
+        Editing a verified name later (`PATCH`) sends it back to `PENDING`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VillageId'
+        - $ref: '#/components/parameters/NameId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VillageVersionRequest' }
+            example: { version: 1 }
+      responses:
+        '200':
+          description: The verified name.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VillageNameRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The village or the name does not exist, is deleted, or the name belongs to another village (`NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: { code: NOT_FOUND, message: Village name not found, details: [], requestId: 2b7e-example }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /villages/{id}/names/{nameId}/reject:
+    post:
+      tags: [Alternate names]
+      summary: Reject an alternate name
+      operationId: rejectVillageName
+      description: |
+        Sets the name's `verificationStatus` to `REJECTED`, for `REVIEWER` and `ADMIN` only, with the same
+        rules as [verifying a name](#operation/verifyVillageName) (`version`, 404 before 409, one `REJECT`
+        audit row in the same transaction). The name is not deleted: it stays, as `REJECTED`.
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - $ref: '#/components/parameters/VillageId'
+        - $ref: '#/components/parameters/NameId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/VillageVersionRequest' }
+            example: { version: 1 }
+      responses:
+        '200':
+          description: The rejected name.
+          headers:
+            X-Request-Id: { $ref: '#/components/headers/RequestId' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/VillageNameRecord' }
+        '400': { $ref: '#/components/responses/ValidationError' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404':
+          description: The village or the name does not exist, is deleted, or the name belongs to another village (`NOT_FOUND`).
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+        '409': { $ref: '#/components/responses/VersionConflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
   /villages/{id}/nearby/{relationId}:
     delete:
       tags: [Nearby places]
       summary: Remove a nearby place
       operationId: removeNearbyPlace
       description: |
-        Only an `ADMIN` may remove a nearby place; a `REVIEWER` or an `EDITOR` gets 403 `FORBIDDEN`.
+        Only an `ADMIN` may remove a nearby place; a `REVIEWER` or an `EDITOR` gets 403 `FORBIDDEN`. There is
+        no owner rule and no verification status for nearby places.
 
         Hard delete: the row is removed. The audit log keeps the full row as `before` (and `after` is `null`),
         so a removed relation can be restored from the log. The relation may be removed from either side: it
@@ -1080,7 +1183,7 @@ components:
         village:
           type: object
           nullable: true
-          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village or whose village was deleted.'
+          description: 'The related village (same fields as VillageRef), or `null` for a place that is not a village. A relation to a deleted village is not returned at all.'
           required: [id, slug, nameAr, nameEn]
           properties:
             id: { type: string, format: uuid }
