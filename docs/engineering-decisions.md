@@ -85,6 +85,8 @@ If Redis is down, rate limiting lets requests through with a warning, and the ge
 
 **Why mock in unit tests:** they stay fast and run anywhere (including CI without services). What mocks cannot prove (SQL, constraints, locking) is covered by the integration tests.
 
+**Coverage runner guard:** reuse the centralized disposable lifecycle and the original Coverage validator. Before migrations, verify the host-loopback database identity with a bounded Prisma CLI SQL assertion from the isolated temporary directory, then check public catalog objects and provision/read back the database, guard-table and Redis markers. Using the CLI avoids importing an application client with generated `.env` paths. See [integration testing](integration-testing.md#coverage-target).
+
 ## 9. Security configuration
 
 Password hashing (bcrypt, cost 12), token lifetimes (15-minute access JWT, 7-day rotating refresh token), CORS, rate limits and secret handling are described in [security.md](security.md) and [ADR 0004](adr/0004-authentication-tokens.md).
