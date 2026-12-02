@@ -77,9 +77,9 @@ If Redis is down, rate limiting lets requests through with a warning, and the ge
 |---|---|---|
 | Unit | Services, schemas, middlewares, helpers | vitest; the repository, Prisma (`shared/db`) and Redis (`shared/cache`) are mocked with `vi.mock`, so business rules are tested without infrastructure |
 | HTTP | Routes, middleware order, status codes, error format | supertest against `createApp()`, with the same mocks |
-| Integration (opt-in) | Real SQL, constraints, locks, concurrency, raw queries | `npm run test:integration` against a real local PostgreSQL (and Redis for geo); each file checks its target database first |
+| Integration | Real SQL, constraints, locks, concurrency, raw queries | `npm run test:integration:isolated` creates fresh PostgreSQL/Redis per suite and preserves every target guard; runs locally and in CI ([guide](integration-testing.md)) |
 | Load | Read search and authenticated writes | k6 ([performance.md](performance.md), [k6/write-performance](../k6/write-performance/README.md)) |
-| CI | Every pull request and `main` | GitHub Actions: typecheck, unit and HTTP tests, build, a dependency audit (`npm run audit:check`), and a migration check against an empty PostgreSQL 16 |
+| CI | Every pull request and `main` | GitHub Actions: typecheck, unit and HTTP tests, build, dependency audit, migration check against empty PostgreSQL 16, and a separate mandatory isolated integration job |
 
 **Test data:** unit tests build their own small fixtures in each file. `prisma/seed.ts` loads realistic sample data (an admin, governorates, villages, sources and content) for manual and API testing. Load tests use synthetic `perf-` villages created and removed by `npm run perf:data` / `perf:clean`, so they never touch real rows.
 
