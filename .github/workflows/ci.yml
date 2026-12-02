@@ -49,6 +49,23 @@ jobs:
       # Fails on any high or critical advisory that is not reviewed in scripts/audit-check.mjs (see docs/security.md).
       - run: npm run audit:check
 
+  integration:
+    name: All isolated integration suites
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Generation only; the orchestrator supplies fresh targets to each test child.
+      DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run test:integration:isolated
+
   migrations:
     name: Migrations apply and match schema
     runs-on: ubuntu-latest
@@ -63,7 +80,7 @@ jobs:
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U ci -d ci"
+          --health-cmd "pg_isready -h 127.0.0.1 -p 5432 -U ci -d ci"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
