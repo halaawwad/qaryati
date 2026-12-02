@@ -1,11 +1,12 @@
 import { runProcess } from './integration-process.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { checkInventory, checkReport, suites, verifyContainer } from './integration-manifest.mjs';
+import { provisionCoverage } from './coverage-integration-provisioning.mjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
 const labelKey = 'qaryati.integration-run';
@@ -109,6 +110,22 @@ async function executeSuite(suite, index) {
     // Only the mocked provider is enabled inside this test child, never live enrichment.
     Object.assign(env, { QARYATI_GEO_DISPOSABLE: '1', NODE_ENV: 'test', RATE_LIMIT_ENABLED: 'false',
       GEO_ENABLED: 'true', GEO_USER_AGENT: 'QaryatiTest/1.0 (https://qaryati.test/contact)' });
+  } else if (suite.target === 'coverage') {
+    env.QARYATI_COVERAGE_RUN = token;
+    await provisionCoverage(env, {
+      verifyHost: async statement => {
+        const guardPath = join(reports, 'coverage-identity.sql');
+        writeFileSync(guardPath, statement);
+        // Use Prisma's existing CLI from the private cwd: no application .env or
+        // application client import. SQL raises on identity mismatch. CLI exit
+        // closes its connection; the shared process-tree timeout also bounds failure.
+        await run(process.execPath, [join(cwd, 'node_modules/prisma/build/index.js'),
+          'db', 'execute', '--url', env.DATABASE_URL, '--file', guardPath],
+        { env, timeout: 15000, workdir: reports });
+      },
+      sql,
+      redis: (...args) => docker('exec', cache, 'redis-cli', '--raw', ...args),
+    });
   } else {
     env[`QARYATI_${suite.target.toUpperCase()}_RUN`] = token;
     const validators = await import(`./${suite.target}-integration-safety.mjs`);

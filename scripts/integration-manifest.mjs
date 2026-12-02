@@ -10,6 +10,7 @@ export const suites = [
   ...['economy', 'events', 'facilities', 'heritage', 'landmarks', 'statistics', 'growth']
     .map(target => ({ file: `${target === 'growth' ? 'population-growth' : target}.postgres.integration.ts`, target })),
   { file: 'geo.integration.ts', target: 'geo' },
+  { file: 'coverage.postgres.integration.ts', target: 'coverage' },
 ];
 
 export function checkInventory(root, manifest = suites) {
