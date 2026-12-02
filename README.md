@@ -56,10 +56,14 @@ When you run the app locally, it uses `DATABASE_URL` and `REDIS_URL` from `.env`
 | `npm run build`           | Compile TypeScript to `dist/`                 |
 | `npm start`               | Run the compiled build                        |
 | `npm run typecheck`       | Type-check without emitting                   |
+| `npm test`               | Run unit and mock HTTP tests                  |
+| `npm run test:integration:isolated` | Run every integration suite on fresh disposable PostgreSQL/Redis |
 | `npm run prisma:generate` | Generate the Prisma client                    |
 | `npm run prisma:migrate`  | Create and apply a migration (development)    |
 | `npm run prisma:deploy`   | Apply pending migrations (CI / production)    |
 | `npm run db:seed`         | Seed the database                             |
+
+CI preserves typecheck, unit/HTTP tests, build, dependency audit and migration checks, and also runs all integration suites in a separate job. See [Integration testing](docs/integration-testing.md) for the suite inventory, isolation guards, failure diagnostics and local reproduction. On Windows PowerShell, use `npm.cmd` if script execution policy blocks `npm.ps1`.
 
 ## Environment variables
 

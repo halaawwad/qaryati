@@ -14,6 +14,7 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:integration:isolated": "node scripts/test-all-integration.mjs",
     "audit:check": "node scripts/audit-check.mjs",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
