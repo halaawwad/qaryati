@@ -9,6 +9,7 @@ import { validate } from '../../shared/middlewares/validate.js';
 import * as relations from './village-relations.controller.js';
 import * as controller from './villages.controller.js';
 import { statistics } from './village-statistics.controller.js';
+import { coverage } from './village-coverage.controller.js';
 
 import {
   applyGeoEnrichmentSchema,
@@ -33,6 +34,7 @@ const REVIEWERS = [Role.REVIEWER, Role.ADMIN];
 export const villagesRouter = Router();
 
 villagesRouter.get('/:id/statistics', validate({ params: villageIdParamsSchema }), statistics);
+villagesRouter.get('/:id/coverage', validate({ params: villageIdParamsSchema }), coverage);
 
 // ============================================================
 // GEO INTEGRATION - ADMIN / REVIEWER

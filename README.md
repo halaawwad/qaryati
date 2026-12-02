@@ -205,3 +205,17 @@ docs/            Architecture decision records and images
 tests/           Tests
 k6/              Load tests
 ```
+
+## Village data coverage
+
+`GET /api/v1/villages/{id}/coverage` is public and accepts a village UUID. It reports field availability and active, publicly readable records in six sections, including all verification statuses and all Population alternatives. A missing or soft-deleted village returns 404. See the [coverage OpenAPI contract](docs/openapi/coverage.yaml) for the schema, denominators, applicability, and interpretation. `generatedAt` is the UTC response generation time; policy version `1.0` identifies these counting rules.
+
+A section total counts active rows of that section in an active village, including rows with deleted sources. Both verification and source categories partition that total. Source associations exist in all six sections; Population requires a source. A deleted or missing referenced source is unavailable, and its metadata is never returned. Population preferred and alternative counts use the stored flag, without fallback; distinct reference years count a year once even when sources disagree. `needsReview` is the stored flag, not a fresh anomaly calculation.
+
+Historical years come from Population `referenceYear`, event `eventYear`, and economy/facility `asOfYear`; landmarks and heritage have no historical-year field and are marked inapplicable. Null years in applicable sections mean no recorded year. Soft-deleted content is excluded. Blank text is missing; numeric zero is present; one coordinate is partial. No missing record proves a village lacks an activity, site, facility or event. Verified status, a source, or coordinates do not independently guarantee accuracy or reliability, and old historical data is not automatically invalid. This is database coverage, not a judgment of the village.
+
+The endpoint uses one parameterized SQL statement with independent content branches, an active-village sentinel, and one source join per content row. PostgreSQL provides one statement snapshot. Existing village primary keys, section `village_id` indexes and source primary key support lookup; actual plans depend on data and statistics. Counts are checked against JavaScript's safe-integer limit. No cache, mutation, audit, external provider, or additional index is involved.
+
+For isolated PostgreSQL verification, first run `npm ci` to install the locked development dependencies, including `ajv@8.20.0` and `js-yaml@4.3.2`, followed by `npm run prisma:generate` to generate the Prisma client as in CI. Then run `node scripts/test-coverage-integration.mjs`. It creates uniquely named temporary PostgreSQL and Redis containers, verifies ownership and an empty public schema, applies existing migrations, runs `tests/integration/coverage.postgres.integration.ts`, and removes only its own labeled containers. Docker execution requires explicit authorization. The HTTP contract test resolves both validation packages from the project and fails if either is unavailable. Set `QARYATI_DOCKER` if the Docker executable is not on PATH.
+
+CI owners can instead provide a guarded disposable target conforming to `scripts/coverage-integration-safety.mjs`, including the separate `coverage_guard.marker`, database comment and Redis marker, then run `node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/coverage.postgres.integration.ts`. The current shared migration job's `ci` database and credentials do not satisfy these guards. Never target persistent data.

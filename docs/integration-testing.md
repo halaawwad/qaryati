@@ -1,6 +1,6 @@
 # Isolated integration testing
 
-Run `npm run test:integration:isolated` (PowerShell: `npm.cmd run test:integration:isolated`). Requires Node.js 22, installed locked dependencies, a generated Prisma client and Docker with Linux containers. The runner does not install dependencies, load `.env`, seed data or use Compose. Existing eight `scripts/test-*-integration.mjs` runners remain available unchanged.
+Run `npm run test:integration:isolated` (PowerShell: `npm.cmd run test:integration:isolated`). Requires Node.js 22, installed locked dependencies, a generated Prisma client and Docker with Linux containers. The runner does not install dependencies, load `.env`, seed data or use Compose. Existing nine standalone `scripts/test-*-integration.mjs` runners remain available unchanged; centralized execution is the complete mandatory gate.
 
 The low-level `npm run test:integration` command remains available for an already provisioned disposable target. It is **not** an all-suite provisioning command: the suites deliberately have incompatible safety requirements.
 
@@ -8,7 +8,7 @@ The low-level `npm run test:integration` command remains available for an alread
 
 One additional Ubuntu integration job runs all suites sequentially, with a 30-minute job limit. Existing checks, audit and migration jobs and `contents: read` permissions remain intact. Node 22, PostgreSQL 16, Redis 7 and the locked Prisma version are preserved.
 
-A single job avoids repeating dependency installation and avoids contention among suites that require host port 55433. Each file receives a new PostgreSQL and Redis pair and a separate Vitest process, so fixtures, triggers, mocks and cache keys cannot leak across files. The shared runner reuses the existing seven target validators and their database/Redis marker contracts; it adds provisioning for the 13 suites that previously had no dedicated runner. It provides consistent cleanup, diagnostics and execution checks across all 21 files rather than changing eight independent lifecycle implementations.
+A single job avoids repeating dependency installation and avoids contention among suites that require host port 55433. Each file receives a new PostgreSQL and Redis pair and a separate Vitest process, so fixtures, triggers, mocks and cache keys cannot leak across files. The shared runner reuses the existing eight target validators and their database/Redis marker contracts; it adds provisioning for the 13 suites that previously had no dedicated runner. It provides consistent cleanup, diagnostics and execution checks across all 22 files rather than changing nine independent lifecycle implementations.
 
 ## Inventory and guards
 
@@ -37,6 +37,7 @@ Every file is under `tests/integration/`. Counts are obtained from executed Vite
 | statistics.postgres.integration.ts | Marked statistics | test-statistics-integration.mjs |
 | population-growth.postgres.integration.ts | Marked growth | test-growth-integration.mjs |
 | geo.integration.ts | Mocked Geo | test-geo-integration.mjs |
+| coverage.postgres.integration.ts | Marked coverage + guard table | test-coverage-integration.mjs |
 
 - **Legacy:** `QARYATI_POSTGRES_INTEGRATION=1`, PostgreSQL at `127.0.0.1:55433/qaryati_local`, database/user `qaryati_local`. The runner also creates `qaryati_test_safety.disposable_instance` with one random UUID and sets `QARYATI_DISPOSABLE_MARKER`, satisfying the stronger Change Request guards. Redis is supplied on a dynamic port; most legacy tests mock it. Port conflicts fail without connecting to or stopping the existing listener.
 - **Marked:** `QARYATI_<TARGET>_RUN` is a 24-character random hex token. Database/user `<target>_it_<token>`, generated 48-character hex password, dynamic loopback ports, database comment matching the token, and Redis `<target>-integration-guard` key. Existing validators run in the orchestrator and again in the tests. Production-mode HTTP middleware uses generated JWT secrets, real isolated Redis and a test-specific rate limit.
@@ -77,20 +78,19 @@ Troubleshooting:
 
 Run typecheck, the full default unit/mock HTTP suite, build, dependency audit, and the isolated integration command. Review the workflow diff and run `git diff --check`. Local execution validates the orchestrator and tests, but only an actual GitHub Actions run can establish hosted-runner success. The default tests intentionally use mocks and cannot replace the integration job.
 
-## Coverage PR #83 handoff (not registered yet)
+Verified locally on 2026-12-02 after Coverage registration: 22 mandatory suites, 547 passed integration tests (the original 539 plus eight Coverage tests), with zero failures, skips, pending or todo tests. The default suite passed 2,623 tests across 88 files, including 52 Coverage runner regressions. The full integration run used Windows/Node 24.14.1; the new helper also passed a smoke check under Linux/Node 22.23.5. Counts describe this execution only and are not hardcoded acceptance criteria. Hosted CI for these changes remains pending.
 
-The coverage feature is absent from this branch. After these CI changes merge and Sara updates `feature/village-data-coverage`, inspect her actual suite and safety validator, then:
+## Coverage target
 
-1. Add `coverage` to the marked targets in `scripts/integration-manifest.mjs`, mapping the now-present `coverage.postgres.integration.ts`. Keep inventory validation strict; do not register a nonexistent file or add a skip allowance.
-2. Reuse the generated 24-character lowercase hex token, 48-character lowercase hex password, `coverage_it_<token>` database/user, distinct dynamic loopback ports, `QARYATI_COVERAGE_RUN`, database comment and `coverage-integration-guard` Redis key. Invoke her existing validator without weakening it.
-3. In the marked-target provisioning branch, only when `suite.target === 'coverage'`, execute the following against the verified empty disposable database before migrations/tests (substitute the generated, validated token):
+Coverage uses the same centralized lifecycle and shared migration/report path as every other suite. Its existing `validateCoverageTarget` runs unchanged both before provisioning and in the original suite. The runner generates `QARYATI_COVERAGE_RUN` as 24 lowercase hexadecimal characters, a 48-character lowercase hexadecimal password, and database/user `coverage_it_<token>`. PostgreSQL and Redis use distinct dynamic loopback ports. The PostgreSQL URL has no query or fragment; Redis uses `/0` without credentials, query or fragment.
 
-   ```sql
-   CREATE SCHEMA coverage_guard;
-   CREATE TABLE coverage_guard.marker (token text NOT NULL);
-   INSERT INTO coverage_guard.marker (token) VALUES ('<token>');
-   ```
+After the shared authenticated container checks, `scripts/coverage-integration-provisioning.mjs` performs these additional steps before any markers, migrations or fixtures:
 
-   Require exactly one matching row; leave her marker checks intact. This is ephemeral runner provisioning, not a production migration or seed.
-4. Add a focused regression for the additional marker contract, update this inventory and standalone-runner list, and run all discovered suites. Expect 22 suite files if no other suites changed. Her reported eight coverage tests are a reference, not a hardcoded assertion count: require positive actual counts and zero failures/skips/todo for every suite.
-5. Rerun typecheck, default tests, build, audit and cleanup checks; review the resulting PR with the team. This CI branch does not merge, cherry-pick or modify PR #83.
+1. Execute a SQL identity assertion using the installed Prisma CLI's `db execute --url <explicit disposable DATABASE_URL> --file <temporary guard SQL>`. This authenticates through the exact host-loopback URL used by migrations/tests and raises an error unless both `current_database()` and `current_user` match the generated identity. The CLI runs in the private temporary directory without importing application clients or discovering the repository `.env`. Its connection closes on process exit; the shared process-tree mechanism enforces a 15-second bound, including failures, and redacts URLs/passwords.
+2. Inspect `pg_class` joined to `pg_namespace` for any public ordinary/partitioned tables, views, materialized views or sequences (`r`, `p`, `v`, `m`, `S`). Only an exact zero count is accepted. The shared empty-table check also remains in place.
+3. Set the database comment to the validated token. Create `coverage_guard.marker (token text NOT NULL)` outside `public` and insert the token. Read back the comment and require exactly one marker row with the matching token.
+4. Set `coverage-integration-guard` in Redis, require `OK`, and read back the exact token.
+
+All operations use the verified owned containers and authenticated SQL path. Any failure prevents migrations and test execution; shared ownership-checked container cleanup and bounded temporary-report cleanup still run. The marker is disposable runner metadata, not a production migration or seed. The original Coverage `beforeAll` independently verifies identity and all three markers and is unchanged.
+
+`tests/coverage-integration-runner.test.ts` exercises registration, the existing URL/identity validator, operation ordering, the catalog guard, all marker readbacks, and failures that prevent the migration continuation. The eight original Coverage integration tests include actual HTTP/OpenAPI contract validation using the locked development-only Ajv and js-yaml tools.

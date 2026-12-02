@@ -85,6 +85,8 @@ If Redis is down, rate limiting lets requests through with a warning, and the ge
 
 **Why mock in unit tests:** they stay fast and run anywhere (including CI without services). What mocks cannot prove (SQL, constraints, locking) is covered by the integration tests.
 
+**Coverage runner guard:** reuse the centralized disposable lifecycle and the original Coverage validator. Before migrations, verify the host-loopback database identity with a bounded Prisma CLI SQL assertion from the isolated temporary directory, then check public catalog objects and provision/read back the database, guard-table and Redis markers. Using the CLI avoids importing an application client with generated `.env` paths. See [integration testing](integration-testing.md#coverage-target).
+
 ## 9. Security configuration
 
 Password hashing (bcrypt, cost 12), token lifetimes (15-minute access JWT, 7-day rotating refresh token), CORS, rate limits and secret handling are described in [security.md](security.md) and [ADR 0004](adr/0004-authentication-tokens.md).
@@ -115,3 +117,7 @@ The team split the work in October 2026 and agreed on a feature list per member.
 | Rich content for every seeded village | Four villages have population records only; coordinates are only stored where a cited source gives them | The dataset policy is real, sourced data only: a value that cannot be verified stays empty instead of being invented |
 | Instant role changes | An access token keeps its role for up to 15 minutes after an admin changes the role; refresh tokens are revoked on deactivation | Checking the user on every request would add a database query to every protected call; accepted in [security.md](security.md), finding 7 |
 
+
+### Village coverage read model
+
+The coverage endpoint follows the existing Statistics read-model precedent: a dedicated village repository reads the six content tables directly for one cross-module report rather than importing their repositories. This coupling is confined to the read model and must track each module's public visibility and schema. One parameterized statement uses independent `UNION ALL` branches, then groups once and joins source IDs to the source primary key, avoiding cross-section fan-out and providing a single PostgreSQL statement snapshot. It counts all public active statuses and Population alternatives (`includeAll` policy), excludes deleted content and parents, and retains records whose source was deleted. Existing village foreign-key indexes and source primary key are available; no production performance claim or cache is assumed. See [coverage OpenAPI](openapi/coverage.yaml) for metric definitions and limitations.

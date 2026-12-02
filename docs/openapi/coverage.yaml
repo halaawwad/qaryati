@@ -1,0 +1,186 @@
+﻿openapi: 3.0.3
+info:
+  title: Qaryati API - Village Coverage
+  version: 1.0.0
+servers:
+  - url: http://localhost:3000/api/v1
+paths:
+  /villages/{id}/coverage:
+    get:
+      operationId: getVillageCoverage
+      summary: Public village data coverage report
+      description: |
+        UUID only. Reports publicly visible active records, including PENDING, VERIFIED and REJECTED.
+        Counts include Population alternatives available via includeAll; no preferred fallback is used.
+        Each verification and source breakdown has the section total as its denominator. Source
+        categories are mutually exclusive: active, unassigned, and unavailable (deleted or missing).
+        Population requires a source, so unassigned is normally zero. Source details are not returned.
+        Population years use referenceYear, events use eventYear, economy and facilities use asOfYear;
+        years are unsupported for landmarks and heritage and marked applicable false. Null years for
+        supported sections mean no recorded year. Distinct population years count each year once.
+        Missing records do not prove absence of facilities, events, heritage or economic activity.
+        VERIFIED does not independently establish historical accuracy; sources do not guarantee
+        reliability; coordinates do not guarantee geographic accuracy; old data is not automatically
+        invalid. This report describes database coverage, not the quality or value of a village.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Coverage for an active village, including one with no content.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { $ref: '#/components/schemas/Coverage' }
+              examples:
+                empty:
+                  value:
+                    data:
+                      villageId: 11111111-1111-4111-8111-111111111111
+                      policyVersion: '1.0'
+                      generatedAt: '2026-12-01T12:00:00.000Z'
+                      fields: { nameAr: PRESENT, nameEn: MISSING, coordinates: MISSING, locationDescription: MISSING, historicalOverview: MISSING, elevationM: MISSING, areaDunums: MISSING }
+                      sections:
+                        population: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: null, latest: null }, preferred: 0, alternatives: 0, distinctYears: 0, estimates: 0, needsReview: 0 }
+                        historicalEvents: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: null, latest: null } }
+                        landmarks: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: false, earliest: null, latest: null } }
+                        heritage: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: false, earliest: null, latest: null } }
+                        economy: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: null, latest: null } }
+                        facilities: { total: 0, verification: { pending: 0, verified: 0, rejected: 0 }, sources: { active: 0, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: null, latest: null } }
+                      flags:
+                        - { code: COORDINATES_MISSING, target: coordinates, explanation: 'Village coordinates are incomplete or absent.' }
+                        - { code: LOCATION_DESCRIPTION_MISSING, target: locationDescription, explanation: 'No location description is recorded.' }
+                        - { code: HISTORICAL_OVERVIEW_MISSING, target: historicalOverview, explanation: 'No historical overview is recorded.' }
+                        - { code: NO_POPULATION_RECORDS, target: population, explanation: 'No active entries are recorded for this section.' }
+                        - { code: NO_HISTORICAL_EVENTS_RECORDED, target: historicalEvents, explanation: 'No active entries are recorded for this section.' }
+                        - { code: NO_LANDMARKS_RECORDED, target: landmarks, explanation: 'No active entries are recorded for this section.' }
+                        - { code: NO_HERITAGE_RECORDS, target: heritage, explanation: 'No active entries are recorded for this section.' }
+                        - { code: NO_ECONOMY_RECORDS, target: economy, explanation: 'No active entries are recorded for this section.' }
+                        - { code: NO_FACILITIES_RECORDED, target: facilities, explanation: 'No active entries are recorded for this section.' }
+                complete:
+                  value:
+                    data:
+                      villageId: 11111111-1111-4111-8111-111111111111
+                      policyVersion: '1.0'
+                      generatedAt: '2026-12-01T12:00:00.000Z'
+                      fields: { nameAr: PRESENT, nameEn: PRESENT, coordinates: PRESENT, locationDescription: PRESENT, historicalOverview: PRESENT, elevationM: PRESENT, areaDunums: PRESENT }
+                      sections:
+                        population: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: 2000, latest: 2000 }, preferred: 1, alternatives: 0, distinctYears: 1, estimates: 1, needsReview: 0 }
+                        historicalEvents: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: 1900, latest: 1900 } }
+                        landmarks: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: false, earliest: null, latest: null } }
+                        heritage: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: false, earliest: null, latest: null } }
+                        economy: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: 2020, latest: 2020 } }
+                        facilities: { total: 1, verification: { pending: 0, verified: 1, rejected: 0 }, sources: { active: 1, unassigned: 0, unavailable: 0 }, years: { applicable: true, earliest: 2020, latest: 2020 } }
+                      flags: []
+        '400': { description: Invalid UUID, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '404': { description: Missing or soft-deleted village, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '429': { description: Rate limit exceeded, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+        '500': { description: Internal error, content: { application/json: { schema: { $ref: '#/components/schemas/ErrorResponse' } } } }
+components:
+  schemas:
+    Availability: { type: string, enum: [PRESENT, PARTIAL, MISSING] }
+    Count: { type: integer, minimum: 0, maximum: 9007199254740991 }
+    Verification:
+      type: object
+      required: [pending, verified, rejected]
+      properties:
+        pending: { $ref: '#/components/schemas/Count' }
+        verified: { $ref: '#/components/schemas/Count' }
+        rejected: { $ref: '#/components/schemas/Count' }
+    Sources:
+      type: object
+      required: [active, unassigned, unavailable]
+      properties:
+        active: { $ref: '#/components/schemas/Count' }
+        unassigned: { $ref: '#/components/schemas/Count' }
+        unavailable: { $ref: '#/components/schemas/Count' }
+    Years:
+      type: object
+      required: [applicable, earliest, latest]
+      properties:
+        applicable: { type: boolean }
+        earliest: { type: integer, nullable: true }
+        latest: { type: integer, nullable: true }
+    Section:
+      type: object
+      required: [total, verification, sources, years]
+      properties:
+        total: { $ref: '#/components/schemas/Count' }
+        verification: { $ref: '#/components/schemas/Verification' }
+        sources: { $ref: '#/components/schemas/Sources' }
+        years: { $ref: '#/components/schemas/Years' }
+    Population:
+      allOf:
+        - { $ref: '#/components/schemas/Section' }
+        - type: object
+          required: [preferred, alternatives, distinctYears, estimates, needsReview]
+          properties:
+            preferred: { $ref: '#/components/schemas/Count' }
+            alternatives: { $ref: '#/components/schemas/Count' }
+            distinctYears: { $ref: '#/components/schemas/Count' }
+            estimates: { $ref: '#/components/schemas/Count' }
+            needsReview: { $ref: '#/components/schemas/Count' }
+    Coverage:
+      type: object
+      required: [villageId, policyVersion, generatedAt, fields, sections, flags]
+      properties:
+        villageId: { type: string, format: uuid }
+        policyVersion: { type: string, enum: ['1.0'] }
+        generatedAt: { type: string, format: date-time }
+        fields:
+          type: object
+          required: [nameAr, nameEn, coordinates, locationDescription, historicalOverview, elevationM, areaDunums]
+          properties:
+            nameAr: { $ref: '#/components/schemas/Availability' }
+            nameEn: { $ref: '#/components/schemas/Availability' }
+            coordinates: { $ref: '#/components/schemas/Availability' }
+            locationDescription: { $ref: '#/components/schemas/Availability' }
+            historicalOverview: { $ref: '#/components/schemas/Availability' }
+            elevationM: { $ref: '#/components/schemas/Availability' }
+            areaDunums: { $ref: '#/components/schemas/Availability' }
+        sections:
+          type: object
+          required: [population, historicalEvents, landmarks, heritage, economy, facilities]
+          properties:
+            population: { $ref: '#/components/schemas/Population' }
+            historicalEvents: { $ref: '#/components/schemas/Section' }
+            landmarks: { $ref: '#/components/schemas/Section' }
+            heritage: { $ref: '#/components/schemas/Section' }
+            economy: { $ref: '#/components/schemas/Section' }
+            facilities: { $ref: '#/components/schemas/Section' }
+        flags:
+          type: array
+          items:
+            type: object
+            required: [code, target, explanation]
+            properties:
+              code:
+                type: string
+                enum: [COORDINATES_MISSING, COORDINATES_PARTIAL, LOCATION_DESCRIPTION_MISSING, HISTORICAL_OVERVIEW_MISSING, NO_POPULATION_RECORDS, NO_HISTORICAL_EVENTS_RECORDED, NO_LANDMARKS_RECORDED, NO_HERITAGE_RECORDS, NO_ECONOMY_RECORDS, NO_FACILITIES_RECORDED, UNVERIFIED_RECORDS_PRESENT, RECORDS_WITHOUT_SOURCES, UNAVAILABLE_SOURCE_REFERENCES]
+              target: { type: string, enum: [coordinates, locationDescription, historicalOverview, population, historicalEvents, landmarks, heritage, economy, facilities] }
+              explanation: { type: string }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+            requestId: { type: string }
