@@ -25,7 +25,10 @@ describe('integration subprocess lifecycle', () => {
     const controller = new AbortController();
     const code = `const {spawn}=require('node:child_process');
       const child=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
-      require('node:fs').writeFileSync(process.argv[1],JSON.stringify([process.pid,child.pid]));
+      const {writeFileSync,renameSync}=require('node:fs');
+      // Publish complete JSON before the parent observes the readiness file.
+      writeFileSync(process.argv[1]+'.tmp',JSON.stringify([process.pid,child.pid]));
+      renameSync(process.argv[1]+'.tmp',process.argv[1]);
       process.on('SIGTERM',()=>process.exit(0)); setInterval(()=>{},1000);`;
     const execution = runProcess(process.execPath, ['-e', code, pidFile],
       { ...processOptions, timeout: 4000, signal: controller.signal });
