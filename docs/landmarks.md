@@ -10,6 +10,8 @@ The module follows Routes → Controller → Service → Repository. See
 | POST `/villages/:villageId/landmarks` | EDITOR, REVIEWER, ADMIN | 201 `{data: {...}}` |
 | PATCH `/landmarks/:id` | EDITOR owns PENDING record; REVIEWER/ADMIN any active record | 200 `{data: {...}}` |
 | DELETE `/landmarks/:id` | ADMIN | 204, empty body |
+| POST `/landmarks/:id/verify` | REVIEWER, ADMIN | 200, VERIFIED, version +1 |
+| POST `/landmarks/:id/reject` | REVIEWER, ADMIN | 200, REJECTED, version +1 |
 
 Reads include all verification statuses, but exclude deleted landmarks and landmarks
 whose village is deleted. Lists support `search` (case-insensitive Arabic/English
@@ -17,8 +19,13 @@ name contains), `landmarkType`, `verificationStatus`, `page`, `limit`, `sort`
 (`nameAr`, `nameEn`, `createdAt`) and `order` (`asc`, `desc`). Defaults are page 1,
 limit 20 (maximum 100), nameAr ascending; ID is the stable tie-breaker and null
 English names sort last. Unknown query keys are ignored. Search retains the existing
-PostgreSQL pattern behavior (`%` and `_` are wildcards). Empty/out-of-range pages
-return 200; a missing/deleted parent is 404. Deleting a source does not hide landmarks.
+PostgreSQL pattern behavior (`%` and `_` are wildcards). Empty pages within the valid
+offset range return 200; a missing/deleted parent is 404. Deleting a source does not
+hide landmarks.
+
+List offsets are validated after applying page 1, limit 20 and the limit cap of 100.
+The computed `(page - 1) * effectiveLimit` must be a safe integer no greater than
+2147483647; otherwise the API returns 400 `VALIDATION_ERROR` for `query.page`.
 
 ## Writes and domain rules
 
@@ -42,8 +49,6 @@ creator/updater, timestamps, deletion or verification status. Editors may edit o
 their own PENDING landmarks; REVIEWER and ADMIN may edit reviewed records or records
 with another/no creator, following the existing village edit policy. Every accepted
 edit, including same-value edits, increments version and resets status to PENDING.
-There are no Landmark-specific verify/reject endpoints in the existing specification;
-this change does not invent them or change moderation elsewhere.
 
 The guarded update matches ID, version, active landmark and active parent. Stale
 writes return 409 `VERSION_CONFLICT` with the current version in error details.

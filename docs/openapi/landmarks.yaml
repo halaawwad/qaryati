@@ -230,6 +230,7 @@ paths:
         "401": { $ref: "#/components/responses/LandmarkUnauthorized" }
         "403": { $ref: "#/components/responses/LandmarkWriteForbidden" }
         "404": { $ref: "#/components/responses/LandmarkNotFound" }
+        "413": { $ref: "#/components/responses/LandmarkPayloadTooLarge" }
         "429": { $ref: "#/components/responses/ContentTooManyRequests" }
         "500": { $ref: "#/components/responses/ContentInternalError" }
   '/api/v1/landmarks/{id}/verify':
@@ -577,7 +578,7 @@ components:
     ContentPage:
       name: "page"
       in: "query"
-      description: "Positive integer. Defaults to 1."
+      description: "Positive integer. Defaults to 1. After defaulting limit to 20 and capping it at 100, (page - 1) * effectiveLimit must be a safe integer no greater than 2147483647. Invalid offsets return 400 VALIDATION_ERROR with details field query.page."
       schema: { type: "integer", minimum: 1, default: 1 }
       example: 1
     ContentLimit:
