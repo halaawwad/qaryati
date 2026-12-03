@@ -1,6 +1,16 @@
 # Economy and agriculture
 
-[OpenAPI](openapi/economy.yaml) documents all five endpoints. Agriculture uses the
+| Method and path | Permission | Result |
+| --- | --- | --- |
+| GET `/api/v1/villages/:villageId/economy` | Public | Paginated list |
+| GET `/api/v1/economy/:id` | Public | Detail |
+| POST `/api/v1/villages/:villageId/economy` | EDITOR, REVIEWER, ADMIN | 201, PENDING, version 1 |
+| PATCH `/api/v1/economy/:id` | EDITOR owns PENDING record; REVIEWER/ADMIN any active record | 200, PENDING, version +1 |
+| DELETE `/api/v1/economy/:id` | ADMIN | 204, empty body |
+| POST `/api/v1/economy/:id/verify` | REVIEWER, ADMIN | 200, VERIFIED, version +1 |
+| POST `/api/v1/economy/:id/reject` | REVIEWER, ADMIN | 200, REJECTED, version +1 |
+
+[OpenAPI](openapi/economy.yaml) documents all seven endpoints. Agriculture uses the
 existing CROP/LIVESTOCK categories. GET list/detail remain public. POST permits
 EDITOR, REVIEWER and ADMIN and creates PENDING/version 1 with an active village/source.
 POST requires name, category and sourceId; the server assigns the initial version.
@@ -26,7 +36,7 @@ relationships and version, sets deletedAt/updater, and returns 204; repetitions 
 404. The village is locked before the activity, whose audit snapshot is reread after
 locking so a completed concurrent edit is included. Public reads exclude deleted
 activities and parents. All verification statuses remain public; source deletion does
-not hide activities. No name uniqueness constraint or new moderation route is added.
+not hide activities. No name uniqueness constraint is imposed.
 
 CREATE/UPDATE/DELETE each write one EconomicActivity audit through the existing
 recordAudit service in the business transaction. UPDATE/DELETE include JSON-safe

@@ -66,7 +66,7 @@ export class LandmarkService {
       } else if (context.role !== 'REVIEWER' && context.role !== 'ADMIN') throw new ForbiddenError();
       if (before.version !== input.version) throw conflict(before.version);
       await villageService.ensureExists(before.villageId, client);
-      if (input.sourceId !== undefined) await sourceService.getById(input.sourceId, client);
+      if (input.sourceId !== undefined && input.sourceId !== before.sourceId) await sourceService.getById(input.sourceId, client);
       if (!await this.repository.updateIfVersion(id, input, context.actorId, client)) {
         const current = await this.repository.findForWrite(id, client);
         if (!current || current.deletedAt) throw new NotFoundError('Landmark not found');

@@ -1,5 +1,8 @@
 import { VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
+import { parsePagination } from '../../shared/pagination.js';
+
+const MAX_EVENT_OFFSET = 2_147_483_647;
 
 export const EVENT_SORT_FIELDS = ['eventYear', 'eventDate', 'title', 'createdAt'] as const;
 
@@ -57,6 +60,12 @@ export const listEventsQuerySchema = z.object({
 }).refine(
   ({ yearFrom, yearTo }) => yearFrom === undefined || yearTo === undefined || yearFrom <= yearTo,
   { path: ['yearTo'], message: 'yearTo must be greater than or equal to yearFrom' },
+).refine(
+  query => {
+    const { skip } = parsePagination(query);
+    return Number.isSafeInteger(skip) && skip <= MAX_EVENT_OFFSET;
+  },
+  { path: ['page'], message: `Pagination offset must not exceed ${MAX_EVENT_OFFSET}` },
 );
 
 export type VillageEventsParams = z.infer<typeof villageEventsParamsSchema>;

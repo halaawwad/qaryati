@@ -1,6 +1,6 @@
 # Facilities
 
-[OpenAPI](openapi/facilities.yaml) documents all five operations. Public reads include
+[OpenAPI](openapi/facilities.yaml) documents all seven operations. Public reads include
 all verification statuses and exclude facilities or villages with deletedAt set.
 Source deletion does not hide a facility.
 
@@ -11,6 +11,8 @@ Source deletion does not hide a facility.
 | POST `/api/v1/villages/:villageId/facilities` | EDITOR, REVIEWER, ADMIN | 201, PENDING, version 1 |
 | PATCH `/api/v1/facilities/:id` | EDITOR owns PENDING record; REVIEWER/ADMIN any active record | 200, PENDING, version +1 |
 | DELETE `/api/v1/facilities/:id` | ADMIN | 204, no response body |
+| POST `/api/v1/facilities/:id/verify` | REVIEWER, ADMIN | 200, VERIFIED, version +1 |
+| POST `/api/v1/facilities/:id/reject` | REVIEWER, ADMIN | 200, REJECTED, version +1 |
 
 POST requires name, facilityType and an active sourceId in an active village. Source
 verification status is unrestricted. Client version is not accepted. Existing POST

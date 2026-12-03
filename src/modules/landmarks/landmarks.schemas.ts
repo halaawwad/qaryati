@@ -1,5 +1,8 @@
 import { LandmarkType, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
+import { parsePagination } from '../../shared/pagination.js';
+
+const MAX_LANDMARK_OFFSET = 2_147_483_647;
 
 export const LANDMARK_SORT_FIELDS = ['nameAr', 'nameEn', 'createdAt'] as const;
 
@@ -25,7 +28,13 @@ export const listLandmarksQuerySchema = z.object({
   verificationStatus: z.enum(VerificationStatus).optional(),
   sort: z.enum(LANDMARK_SORT_FIELDS).optional(),
   order: z.enum(['asc', 'desc']).optional(),
-});
+}).refine(
+  query => {
+    const { skip } = parsePagination(query);
+    return Number.isSafeInteger(skip) && skip <= MAX_LANDMARK_OFFSET;
+  },
+  { path: ['page'], message: `Pagination offset must not exceed ${MAX_LANDMARK_OFFSET}` },
+);
 
 export const createLandmarkSchema = z.strictObject({
   nameAr: z.string().trim().min(1).max(200),
