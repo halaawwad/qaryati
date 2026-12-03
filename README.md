@@ -243,7 +243,7 @@ It is database coverage, not a judgment of the village: a missing record does no
 | Economy & Agriculture | Crops, products, crafts and industries, with a major-activity flag and `asOfYear` |
 | Facilities | Schools, clinics, libraries, community centers and other public facilities, with optional coordinates and `asOfYear` |
 
-These modules support reading (per village, with pagination, filters and sorting), creating, updating and deleting records, with input validation, role-based authorization and audit logging in the same transaction. Each record can reference a source. Historical events, landmarks, heritage items, economic activities and facilities support version-controlled verification and rejection by reviewers and administrators; an editor who tries to edit a reviewed record gets `403 CHANGE_REQUEST_REQUIRED`. Module notes: [events.md](docs/events.md), [landmarks.md](docs/landmarks.md), [heritage.md](docs/heritage.md), [economy.md](docs/economy.md), [facilities.md](docs/facilities.md).
+These modules support reading (per village, with pagination, filters and sorting; the pagination offset is validated), creating, updating and deleting records, with input validation, role-based authorization and audit logging in the same transaction. A source is required when creating a landmark, an economic activity or a facility, and optional for historical events and heritage items. Historical events, landmarks, heritage items, economic activities and facilities support version-controlled verification and rejection by reviewers and administrators; an editor who tries to edit a reviewed record gets `403 CHANGE_REQUEST_REQUIRED`. Module notes: [events.md](docs/events.md), [landmarks.md](docs/landmarks.md), [heritage.md](docs/heritage.md), [economy.md](docs/economy.md), [facilities.md](docs/facilities.md).
 
 #### Village statistics
 
@@ -258,7 +258,7 @@ The geographic integration uses OpenStreetMap's Nominatim service to retrieve ca
 - `GET /villages/:id/geo-candidates`: retrieve candidates for review.
 - `POST /villages/:id/geo-enrichment`: apply a reviewed and confirmed candidate (`candidateRef`, `version`, `confirm: true`).
 
-The provider sits behind an interface in `src/integrations/geo`, so it can be replaced with limited impact. Redis holds the lookup cache, the candidates and global request coordination. The client has request timeouts, a bounded retry budget, `Retry-After` handling, a circuit breaker, candidate expiry, version checks and audit logging. Geographic lookup is disabled by default; enabling it requires a valid identifying User-Agent, and it fails closed (no uncoordinated provider requests) if Redis coordination is not available.
+The provider sits behind an interface in `src/integrations/geo`, so it can be replaced with limited impact. Redis holds the lookup cache, the candidates and global request coordination. The client has request timeouts, a bounded retry budget, `Retry-After` handling, a circuit breaker, candidate expiry, version checks and audit logging. Provider requests are limited to one per second, with at most two retries, and all of them are serialized through Redis. Geographic lookup is disabled by default: enabling it needs `GEO_ENABLED=true`, a valid identifying User-Agent and the Redis activation key, which an operator sets only after Redis coordination is healthy; without it the lookup fails closed (no uncoordinated provider requests).
 
 #### Geographic environment variables
 
@@ -310,7 +310,7 @@ Load tests use [k6](https://k6.io) with 20 virtual users for 60 s after a discar
 | Scenario | Result |
 |---|---|
 | **Village search** (`GET /villages?search=`), the optimisation | A sequential scan was the bottleneck. `pg_trgm` GIN indexes plus a `UNION` rewrite of the query took the median from **908 ms to 176 ms**, p95 from 1,305 ms to 335 ms, and throughput from 22.7 to 108.7 requests/s, with 0 errors and identical results |
-| **Village details** (`GET /villages/:idOrSlug`) | 330.7 requests/s, 0 errors, p95 about 92 ms on an isolated stack, with no cache |
+| **Village details** (`GET /villages/:idOrSlug`) | 330.7 requests/s, 0 errors, p50 52.2 ms and p95 95.6 ms over all requests on an isolated stack, with no cache |
 | **Village writes** (create, update, verify, reject and delete, each with its audit row) | 133.5 requests/s, 0 errors |
 | **Source and population writes** (isolated workload) | 262.2 requests/s, average 82.5 ms, p95 170.5 ms, 0 % failed requests; 4,785 deliberate `409` conflicts, and every successful write matched by its audit row |
 
