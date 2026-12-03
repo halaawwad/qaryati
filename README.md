@@ -1,6 +1,10 @@
 # Qaryati Backend
 
-REST API for Qaryati, built with Node.js 22, Express 5, TypeScript, Prisma (PostgreSQL 16) and Redis 7.
+Qaryati is a REST API for a sourced, reviewed knowledge base about Palestinian villages: identity and alternate names, administrative affiliation, geography, population history by year and source, history, landmarks, heritage, economy and agriculture, and public facilities. Anyone can read; registered editors add information; reviewers verify it; every change is versioned and audited, and conflicting sources are kept side by side instead of being overwritten.
+
+Built with Node.js 22, Express 5, TypeScript, Prisma 6 (PostgreSQL 16) and Redis 7, as a modular monolith ([ADR 0003](docs/adr/0003-modular-monolith.md)), with OpenStreetMap as the external geographic provider.
+
+**Contents:** [Quick start](#quick-start-docker) · [Scripts](#scripts) · [Environment](#environment-variables) · [Features](#features) · [Roles](#roles-and-permissions) · [API](#api) · [Modules](#modules) · [Seed data](#seed-data) · [Testing](#testing) · [Performance](#performance) · [Documentation](#documentation) · [Structure](#project-structure) · [Team](#team)
 
 ## Prerequisites
 
@@ -10,9 +14,11 @@ REST API for Qaryati, built with Node.js 22, Express 5, TypeScript, Prisma (Post
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env        # then replace the change_me placeholders
+cp .env.example .env        # then replace the change_me placeholders and the JWT secret
 docker compose up --build
 ```
+
+Generate a JWT secret with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`. The app refuses to start in production with the `.env.example` placeholder.
 
 The API is then available at `http://localhost:3000/api/v1`. Check it with:
 
@@ -21,11 +27,11 @@ curl http://localhost:3000/api/v1/health
 # {"status":"ok","db":"up","redis":"up"}
 ```
 
-The health endpoint returns `200` when PostgreSQL and Redis are both reachable, and `503` otherwise.
+The health endpoint returns `200` when PostgreSQL and Redis are both reachable, and `503` otherwise. The container applies pending migrations on start. To load the [seed data](#seed-data), run `npm run db:seed` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` set in `.env`; it can be run again safely (it upserts by fixed ids).
 
 ## Ports
 
-docker-compose publishes these host ports. Postgres and Redis use non-default host ports so they don't clash with other local projects. Override any of them in `.env`:
+docker-compose publishes these host ports. PostgreSQL and Redis use non-default host ports so they don't clash with other local projects, and they are bound to `127.0.0.1`, so only your machine can reach them. Override any of them in `.env`:
 
 | Service  | Host port (default)          | Container port |
 |----------|------------------------------|----------------|
@@ -33,7 +39,7 @@ docker-compose publishes these host ports. Postgres and Redis use non-default ho
 | postgres | `POSTGRES_HOST_PORT` = 5433  | 5432           |
 | redis    | `REDIS_HOST_PORT` = 6380     | 6379           |
 
-Inside the Compose network, containers always talk to each other on the internal ports (`postgres:5432`, `redis:6379`), whatever host ports you choose.
+Inside the Compose network, containers always talk to each other on the internal ports (`postgres:5432`, `redis:6379`), whatever host ports you choose. After changing `docker-compose.yml`, run `docker compose up -d` once so the new bindings apply.
 
 ## Local development (app outside Docker)
 
@@ -46,42 +52,215 @@ npm run prisma:generate
 npm run dev
 ```
 
-When you run the app locally, it uses `DATABASE_URL` and `REDIS_URL` from `.env`. These point at the host ports (`localhost:5433` and `localhost:6380`), so if you change `POSTGRES_HOST_PORT` or `REDIS_HOST_PORT`, update the URLs to match.
+When you run the app locally, it uses `DATABASE_URL` and `REDIS_URL` from `.env`. These point at the host ports (`localhost:5433` and `localhost:6380`), so if you change `POSTGRES_HOST_PORT` or `REDIS_HOST_PORT`, update the URLs to match. On Windows PowerShell, use `npm.cmd` if the execution policy blocks `npm.ps1`.
 
 ## Scripts
 
-| Script                    | Description                                   |
-|---------------------------|-----------------------------------------------|
-| `npm run dev`             | Start the API with hot reload (tsx watch)     |
-| `npm run build`           | Compile TypeScript to `dist/`                 |
-| `npm start`               | Run the compiled build                        |
-| `npm run typecheck`       | Type-check without emitting                   |
-| `npm test`               | Run unit and mock HTTP tests                  |
-| `npm run test:integration:isolated` | Run every integration suite on fresh disposable PostgreSQL/Redis |
-| `npm run prisma:generate` | Generate the Prisma client                    |
-| `npm run prisma:migrate`  | Create and apply a migration (development)    |
-| `npm run prisma:deploy`   | Apply pending migrations (CI / production)    |
-| `npm run db:seed`         | Seed the database                             |
-
-CI preserves typecheck, unit/HTTP tests, build, dependency audit and migration checks, and also runs all integration suites in a separate job. See [Integration testing](docs/integration-testing.md) for the suite inventory, isolation guards, failure diagnostics and local reproduction. On Windows PowerShell, use `npm.cmd` if script execution policy blocks `npm.ps1`.
+| Script | Description |
+|---|---|
+| `npm run dev` | Start the API with hot reload (tsx watch) |
+| `npm run build` | Compile TypeScript to `dist/` |
+| `npm start` | Run the compiled build |
+| `npm run typecheck` | Type-check without emitting |
+| `npm test` | Unit and HTTP tests (no database needed) |
+| `npm run test:integration:isolated` | Run every integration suite, each on a fresh disposable PostgreSQL and Redis in Docker (see [Testing](#testing)) |
+| `npm run test:integration` | Low-level runner for an already provisioned disposable target |
+| `npm run audit:check` | Fail on unreviewed high or critical npm advisories (also runs in CI) |
+| `npm run prisma:generate` | Generate the Prisma client |
+| `npm run prisma:migrate` | Create and apply a migration (development) |
+| `npm run prisma:deploy` | Apply pending migrations (CI / production) |
+| `npm run db:seed` | Load the seed data |
+| `npm run perf:data` / `perf:clean` | Create / remove synthetic `perf-` villages for k6 (local database only) |
 
 ## Environment variables
 
-See [`.env.example`](.env.example) for the full list. `.env` is gitignored, so never commit it.
+See [`.env.example`](.env.example) for the full list. `.env` is gitignored, so never commit it. Every variable is validated with zod when the app starts, and an invalid value stops it with a list of the problems.
 
-| Variable                                         | Purpose                                                   |
-|--------------------------------------------------|-----------------------------------------------------------|
-| `NODE_ENV`                                       | `development`, `test` or `production`                     |
-| `PORT`                                           | Port the app listens on when run locally                  |
-| `LOG_LEVEL`                                      | Pino log level                                            |
-| `CORS_ORIGINS`                                   | Comma-separated allowed origins, or `*`                   |
-| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Database credentials, used by docker-compose          |
-| `DATABASE_URL` / `REDIS_URL`                     | Connection URLs for local runs (Compose sets its own)     |
-| `APP_HOST_PORT` / `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` | Host ports published by docker-compose          |
+| Variable | Purpose |
+|---|---|
+| `NODE_ENV` | `development`, `test` or `production` |
+| `PORT` | Port the app listens on when run locally |
+| `LOG_LEVEL` | Pino log level |
+| `CORS_ORIGINS` | Comma-separated allowed origins, or `*` (set real origins when deploying) |
+| `JWT_ACCESS_SECRET` | At least 32 characters; never the `.env.example` placeholder |
+| `JWT_ACCESS_TTL` / `JWT_REFRESH_TTL_DAYS` | Access token lifetime (default `15m`) and refresh token lifetime (default 7 days) |
+| `TRUST_PROXY` | `true` only behind a trusted reverse proxy that terminates HTTPS |
+| `RATE_LIMIT_*`, `LOGIN_RATE_LIMIT_*`, `REGISTER_RATE_LIMIT_*`, `REFRESH_RATE_LIMIT_*` | Rate limit switch, windows and maxima; see [security.md](docs/security.md#rate-limiting) |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Database credentials, used by docker-compose |
+| `DATABASE_URL` / `REDIS_URL` | Connection URLs for local runs (Compose sets its own) |
+| `APP_HOST_PORT` / `POSTGRES_HOST_PORT` / `REDIS_HOST_PORT` | Host ports published by docker-compose |
+| `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | The first admin, created by the seed |
+| `GEO_*` | Geographic integration, see [below](#geographic-environment-variables) |
 
-### Geographic integration
+## Features
 
-The reviewed village geographic integration is disabled by default.
+| # | Feature | Owner |
+|---|---|---|
+| 1–6 | Project setup and Docker, database schema and seed data, registration / login / logout / refresh, roles and permissions, user management, security and rate limiting, CI with dependency audit | Hala |
+| 7–12 | Villages CRUD with verification, search / filter / sort / pagination, alternate names with verification, governorates and local authorities, nearby villages, k6 read performance | Yaman |
+| 13–18 | Sources with verification, population records by year and source, verification and preferred records, audit log, change requests and conflicts, village data coverage, k6 write performance | Sara |
+| 19–25 | Historical events, landmarks, heritage, economy and agriculture, facilities (all with verification), village statistics, village location, OpenStreetMap integration, isolated integration test runner | Zeina |
+
+Every module has unit and integration tests and an OpenAPI file, and each member recorded their main design decision as an ADR ([docs/adr](docs/adr)). Population growth and village data coverage were added after the final audit of the team's agreements; see [engineering-decisions.md](docs/engineering-decisions.md#10-team-agreements-versus-the-final-implementation).
+
+## Roles and permissions
+
+The API works like a reviewed wiki: anyone reads, editors add, reviewers confirm, and nothing is lost silently.
+
+| Action | Visitor | `EDITOR` | `REVIEWER` | `ADMIN` |
+|---|---|---|---|---|
+| Read all public data | ✅ | ✅ | ✅ | ✅ |
+| Add information (created as `PENDING`) | ❌ | ✅ | ✅ | ✅ |
+| Edit a `PENDING` record | ❌ | Only their own | ✅ | ✅ |
+| Change a `VERIFIED` record | ❌ | Population: through a change request. Other content: `403 CHANGE_REQUEST_REQUIRED` | ✅ | ✅ |
+| Verify or reject; approve or reject change requests | ❌ | ❌ | ✅ (not their own request) | ✅ (not their own request) |
+| Delete | ❌ | ❌ | ❌ | ✅ |
+| Manage users | ❌ | ❌ | ❌ | ✅ |
+
+Registration always creates an `EDITOR`; the first `ADMIN` comes from the seed. Change requests are implemented for **population records only**: for villages, alternate names and the content modules, an editor cannot change a reviewed record and a reviewer or administrator edits it directly (the reason is in [engineering-decisions.md](docs/engineering-decisions.md#10-team-agreements-versus-the-final-implementation)). Nearby places have no owner rule and no verification status: any signed-in role may add one, and only an `ADMIN` may remove one.
+
+Conflicting data is kept, not overwritten: two sources can report different population figures for the same year, and a reviewer marks one as preferred ([ADR 0007](docs/adr/0007-conflicting-population-information.md)). Writes carry the `version` (or `expectedVersion`) the client read, and a stale one returns `409` ([ADR 0005](docs/adr/0005-optimistic-locking-and-audit.md)).
+
+## API
+
+Base URL: `http://localhost:3000/api/v1`. Protected endpoints take `Authorization: Bearer <accessToken>`.
+
+| Shape | Format |
+|---|---|
+| List | `{ "data": [...], "meta": { page, limit, total, totalPages, hasNextPage, hasPrevPage } }` |
+| Single item | `{ "data": { ... } }` |
+| Error | `{ "error": { code, message, details: [{ field, message }], requestId } }` |
+
+Pagination uses `page` (default 1) and `limit` (default 20, capped at 100). Every response carries an `X-Request-Id` header, which also appears in the logs and the audit log. Status codes: `400` validation, `401` missing or invalid token, `403` role or ownership, `404` missing or soft-deleted, `409` stale version or duplicate, `422` a rule on related data, `429` rate limit.
+
+The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project:
+
+| Area | Spec |
+|---|---|
+| Auth, users, health | [auth-users.yaml](docs/openapi/auth-users.yaml) |
+| Villages, alternate names, nearby villages, statistics | [villages.yaml](docs/openapi/villages.yaml) |
+| Village data coverage | [coverage.yaml](docs/openapi/coverage.yaml) |
+| Governorates and local authorities | [governorates.yaml](docs/openapi/governorates.yaml) |
+| Sources | [sources.yaml](docs/openapi/sources.yaml) |
+| Population records and growth | [population.yaml](docs/openapi/population.yaml) |
+| Change requests | [change-requests.yaml](docs/openapi/change-requests.yaml) |
+| Historical events | [events.yaml](docs/openapi/events.yaml) |
+| Landmarks | [landmarks.yaml](docs/openapi/landmarks.yaml) |
+| Heritage | [heritage.yaml](docs/openapi/heritage.yaml) |
+| Economy and agriculture | [economy.yaml](docs/openapi/economy.yaml) |
+| Facilities | [facilities.yaml](docs/openapi/facilities.yaml) |
+| Village geographic review | [village-geo.yaml](docs/openapi/village-geo.yaml) |
+
+### All endpoints
+
+Paths are under `/api/v1`. **Public** = no token; **Signed in** = `EDITOR`, `REVIEWER` or `ADMIN`; **Reviewer** = `REVIEWER` or `ADMIN`.
+
+| Area | Endpoints | Access |
+|---|---|---|
+| Health | `GET /health` | Public |
+| Auth | `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` | Public (rate limited) |
+| | `GET /auth/me` | Signed in |
+| Users | `GET /users`, `GET /users/:id`, `PATCH /users/:id/role`, `PATCH /users/:id/status` | `ADMIN` |
+| Governorates | `GET /governorates`, `GET /governorates/:id`, `GET /governorates/:id/local-authorities` | Public |
+| Villages | `GET /villages`, `GET /villages/:idOrSlug`, `GET /villages/:idOrSlug/nearby`, `GET /villages/:id/statistics`, `GET /villages/:id/coverage` | Public |
+| | `POST /villages`, `PATCH /villages/:id` | Signed in |
+| | `POST /villages/:id/verify`, `POST /villages/:id/reject` | Reviewer |
+| | `DELETE /villages/:id` | `ADMIN` |
+| Alternate names | `POST /villages/:id/names`, `PATCH /villages/:id/names/:nameId` | Signed in |
+| | `POST /villages/:id/names/:nameId/verify`, `POST /villages/:id/names/:nameId/reject` | Reviewer |
+| | `DELETE /villages/:id/names/:nameId` | `ADMIN` |
+| Nearby places | `POST /villages/:id/nearby` | Signed in |
+| | `DELETE /villages/:id/nearby/:relationId` | `ADMIN` |
+| Geo review | `GET /villages/:id/geo-candidates`, `POST /villages/:id/geo-enrichment` | Reviewer |
+| Sources | `GET /sources`, `GET /sources/:id` | Public |
+| | `POST /sources`, `PATCH /sources/:id` | Signed in |
+| | `POST /sources/:id/verify`, `POST /sources/:id/reject` | Reviewer |
+| | `DELETE /sources/:id` | `ADMIN` |
+| Population | `GET /villages/:villageId/population-records`, `GET /population-records/:id`, `GET /villages/:villageId/population-growth` | Public |
+| | `POST /villages/:villageId/population-records`, `PATCH /population-records/:id` | Signed in |
+| | `POST /population-records/:id/verify`, `/reject`, `/preferred` | Reviewer |
+| | `DELETE /population-records/:id` | `ADMIN` |
+| Change requests | `GET /change-requests`, `GET /change-requests/:id` (an editor sees only their own) | Signed in |
+| | `POST /change-requests`, `POST /change-requests/:id/withdraw` | `EDITOR` |
+| | `POST /change-requests/:id/approve`, `POST /change-requests/:id/reject` | Reviewer |
+| Events, landmarks, heritage, economy, facilities (`:module` = `events`, `landmarks`, `heritage`, `economy`, `facilities`) | `GET /villages/:villageId/:module`, `GET /:module/:id` | Public |
+| | `POST /villages/:villageId/:module`, `PATCH /:module/:id` | Signed in |
+| | `POST /:module/:id/verify`, `POST /:module/:id/reject` | Reviewer |
+| | `DELETE /:module/:id` | `ADMIN` |
+
+## Modules
+
+### Platform: authentication, users and security
+
+- `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout` and `GET /auth/me`. Access tokens are 15-minute JWTs (HS256); refresh tokens are random, stored only as SHA-256 hashes, rotated on every use, and reusing a revoked one revokes all of that user's sessions ([ADR 0004](docs/adr/0004-authentication-tokens.md), [auth.md](docs/auth.md)).
+- `GET /users`, `GET /users/:id`, `PATCH /users/:id/role` and `PATCH /users/:id/status`, ADMIN only, with filters (`role`, `isActive`, `q`) and sorting. An admin cannot change their own role or deactivate themselves, and the last active admin cannot be removed. Deactivating a user revokes their refresh tokens. Role and status changes are audited.
+- Security: bcrypt password hashing (cost 12, passwords up to 72 bytes), `helmet` headers, CORS, a 1 MB body limit, generic `500` responses, the `Authorization`, `Cookie` and `Set-Cookie` headers and any password or token field redacted from logs, and Redis-backed rate limits (global, plus stricter limits on login, register and refresh). The final security review and its fixes are in [security.md](docs/security.md).
+- Shared code in `src/shared`: Prisma and Redis clients, logger, error types, pagination, and the `requestId`, `validate`, `authenticate`, `requireRole`, `rateLimit` and `errorHandler` middlewares.
+- CI ([ci.yml](.github/workflows/ci.yml)) and the dependency audit: see [Testing](#testing).
+
+### Villages, governorates and nearby villages
+
+- `GET /villages` lists villages with pagination, search (`search`, matched in Arabic and English names, slugs and alternate names), filters (`governorateId`, `localAuthorityId`, `verificationStatus`) and sorting (`sort` = `nameAr`, `nameEn`, `createdAt`, `elevationM`, `areaDunums`; `order` = `asc` / `desc`). `GET /villages/:idOrSlug` returns one village by UUID or slug.
+- Search uses `pg_trgm` GIN indexes and a raw-SQL `UNION`, so each part uses its own index; this is the measured optimisation in [performance.md](docs/performance.md) (median 908 ms → 176 ms). Wildcards in the search term are matched literally.
+- `POST`, `PATCH` and `DELETE /villages` follow the roles table above, with optimistic locking (`version`), soft delete and an audit row in the same transaction; `POST /villages/:id/verify` and `/reject` are for reviewers and administrators.
+- Alternate names (`/villages/:id/names`) store former names, spellings and transliterations with their language (`ar` / `en`), type, period and source. Verifying or rejecting one works exactly like a village: the body carries the `version` the reviewer read, a stale one is a `409` that writes nothing, and each decision increments `version` and writes one `VERIFY` or `REJECT` audit row in the same transaction. A missing or deleted village or name is a `404`, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
+- A village cannot have two active alternate names with the same text (ignoring case) in the same language: the second one is `409 VILLAGE_NAME_EXISTS`, on create and on update. The service checks this first, and a partial unique index on `village_names` (`village_id`, `language`, `lower(name)`, where the name is not deleted) makes sure two simultaneous requests cannot both succeed.
+- Nearby villages: `GET /villages/:idOrSlug/nearby` returns the stored relations; with `?radiusKm=` (up to 50) it computes distances with the Haversine formula in raw SQL from the stored coordinates, nearest first, and returns `422 VILLAGE_HAS_NO_COORDINATES` when the village has none. A relation whose other village is soft-deleted is left out, in both directions and in the radius search; the relation row itself stays in the database.
+- `GET /governorates`, `GET /governorates/:id` and `GET /governorates/:id/local-authorities` expose the administrative hierarchy as read-only reference data ([ADR 0001](docs/adr/0001-reference-tables-read-only.md)).
+- k6 scenarios for search, village details and village writes: [performance.md](docs/performance.md).
+
+### Sources, population, verification, audit and change requests
+
+Sources provide attribution for Population records. A Village can have different sourced figures for the same year; the Village/year/Source business key prevents duplicate combinations, including after soft deletion. New records require an active Village and Source. Existing historical Population records retain their source references and remain visible when the Source is soft-deleted.
+
+Source and Population reads are public. EDITOR, REVIEWER and ADMIN can create records; an editor can directly update their own PENDING records, while reviewers and administrators can update PENDING or VERIFIED records. Direct edits to VERIFIED Population and Sources preserve verification status and metadata. Only administrators can soft-delete. Source deletion requires `expectedVersion` and increments it; Population deletion requires no version and does not increment it. Source audit URL snapshots omit query strings and fragments, while the stored URL retains them.
+
+REVIEWER and ADMIN can verify or reject a Source using its `expectedVersion`. VERIFY moves PENDING or REJECTED to VERIFIED; REJECT moves PENDING or VERIFIED to REJECTED. A matching repeated decision is a no-op; an actual transition increments the version and records a VERIFY or REJECT audit atomically. Source reviews do not change referencing Population records, and Sources have no separate verifier or verification-time fields.
+
+Population anomaly detection compares a new or changed population value with the latest applicable non-deleted VERIFIED record for the Village, excluding the edited record on update. A difference greater than 50% sets `needsReview`; direct edits preserve an existing flag. REVIEWER and ADMIN can verify or reject Population records. VERIFY clears `needsReview`; verifying an already VERIFIED record with the flag set refreshes verification metadata, increments the version and writes an audit. With the flag clear, a matching repeat VERIFY is a no-op. REJECT preserves `needsReview`, clears verification metadata and preference, and selects no replacement.
+
+Reviewers and administrators select a VERIFIED preferred record using its `expectedVersion` and the observed `expectedPreferred` slot ID and version, or `null` for an empty slot. At most one record is preferred per Village and year. Village Population lists return preferred records by default; `includeAll=true` returns all eligible preference values, while explicit `isPreferred=true` or `false` filters by that flag. `includeAll=true` cannot be combined with `isPreferred`. The default adds no implicit VERIFIED filter and does not fall back when no preferred record exists. An actual `referenceYear` change clears preference without selecting a replacement.
+
+**Population growth.** `GET /villages/:villageId/population-growth` (public) returns the year-over-year change of the village's preferred, non-deleted records, oldest first, computed with the PostgreSQL `LAG()` window function in parameterized raw SQL: for each year the previous recorded year, the change and the percentage change, plus a summary from the first to the last year. Percentages are rounded to two decimals half away from zero, like PostgreSQL `ROUND`, and are `null` when there is no previous year. A missing or soft-deleted village is a `404`. The PostgreSQL test runs with `node scripts/test-growth-integration.mjs`.
+
+**Change requests (population records).** An EDITOR can submit a Change Request for a VERIFIED Population record using its `baseVersion`. Editors can list and view their own requests; reviewers and administrators can see all and approve or reject pending requests. Approval is a new verification: the Population verifier and Change Request reviewer use the same approver ID and timestamp, and `needsReview` becomes false. Approval applies the proposal, request transition and both audits in one transaction; other pending requests remain pending and can become stale. Self-approval is prohibited, including for administrators; self-rejection is allowed. The requesting EDITOR can withdraw their own pending request without changing Population; withdrawal uses the `REJECTED` state, the comment `Withdrawn by requester`, and `withdrawn=true` in the REJECT audit's after snapshot.
+
+Versioned writes check `expectedVersion` or `baseVersion` and return a conflict for stale values. Authorized matching no-ops do not update or audit; mutations requiring an increment at the signed 32-bit maximum conflict. Business changes and their audits share transactions, so audit failure rolls back the change. Audit records are application-managed, not a database-enforced immutable ledger. See [ADR 0007](docs/adr/0007-conflicting-population-information.md) and [sources.md](docs/sources.md).
+
+### Village data coverage
+
+`GET /villages/:id/coverage` (public) reports, for one village, which fields are filled and how many active, publicly readable records exist in six sections: population, historical events, landmarks, heritage, economy and facilities. All verification statuses and all population alternatives are counted. Each section total is split by verification status and by source availability (active, unassigned, unavailable); population also reports preferred and alternative records, distinct reference years, estimates and `needsReview`. Historical years come from population `referenceYear`, event `eventYear` and economy / facility `asOfYear`; landmarks and heritage have no year field and are marked inapplicable. A missing or soft-deleted village is a `404`.
+
+It is database coverage, not a judgment of the village: a missing record does not prove that a site or activity does not exist, and a verified status, a source or coordinates do not by themselves guarantee accuracy. The endpoint is one parameterized SQL statement with independent branches and an active-village sentinel, so all counts come from one snapshot; no cache, write or audit is involved. `generatedAt` is the UTC response time, and policy version `1.0` names these counting rules. The schema, denominators and interpretation are in [coverage.yaml](docs/openapi/coverage.yaml); the PostgreSQL test runs with `node scripts/test-coverage-integration.mjs`.
+
+### Village content modules and geographic integration
+
+| Module | Description |
+|---|---|
+| Historical Events | Historical events and timeline entries of a village, with a year or date and an approximate flag |
+| Landmarks | Heritage and archaeological sites, traditional buildings, springs, religious sites and viewpoints, with optional coordinates |
+| Heritage | Traditional crafts, foods, customs and other documented heritage |
+| Economy & Agriculture | Crops, products, crafts and industries, with a major-activity flag and `asOfYear` |
+| Facilities | Schools, clinics, libraries, community centers and other public facilities, with optional coordinates and `asOfYear` |
+
+These modules support reading (per village, with pagination, filters and sorting; the pagination offset is validated), creating, updating and deleting records, with input validation, role-based authorization and audit logging in the same transaction. A source is required when creating a landmark, an economic activity or a facility, and optional for historical events and heritage items. Historical events, landmarks, heritage items, economic activities and facilities support version-controlled verification and rejection by reviewers and administrators; an editor who tries to edit a reviewed record gets `403 CHANGE_REQUEST_REQUIRED`. Module notes: [events.md](docs/events.md), [landmarks.md](docs/landmarks.md), [heritage.md](docs/heritage.md), [economy.md](docs/economy.md), [facilities.md](docs/facilities.md).
+
+#### Village statistics
+
+`GET /villages/:id/statistics` is public and accepts a UUID. It returns `{ data: { villageId, landmarks: { total, byType }, facilities: { total, byType } } }`. Counts describe records, not necessarily individual physical sites or buildings. Every type appears in declaration order, including zeros, and totals equal the grouped sums. All verification statuses are counted; deleted records are excluded; a missing or deleted village is a `404`.
+
+The repository uses one parameterized `$queryRaw` statement with an independent `GROUP BY` branch per table, so village existence and both counts come from one statement snapshot, without join multiplication. There are no writes, audit entries, new indexes or response caches. Tests: `npm test -- --run tests/village-statistics.test.ts`, and on a real PostgreSQL and Redis `node scripts/test-statistics-integration.mjs` (disposable containers on random loopback ports, removed afterwards; it does not load `.env` or contact Nominatim).
+
+#### Geographic integration
+
+The geographic integration uses OpenStreetMap's Nominatim service to retrieve candidate locations for a village. A REVIEWER or ADMIN reviews the candidates and explicitly confirms one before the village coordinates are updated:
+
+- `GET /villages/:id/geo-candidates`: retrieve candidates for review.
+- `POST /villages/:id/geo-enrichment`: apply a reviewed and confirmed candidate (`candidateRef`, `version`, `confirm: true`).
+
+The provider sits behind an interface in `src/integrations/geo`, so it can be replaced with limited impact. Redis holds the lookup cache, the candidates and global request coordination. The client has request timeouts, a bounded retry budget, `Retry-After` handling, a circuit breaker, candidate expiry, version checks and audit logging. Provider requests are limited to one per second, with at most two retries, and all of them are serialized through Redis. Geographic lookup is disabled by default: enabling it needs `GEO_ENABLED=true`, a valid identifying User-Agent and the Redis activation key, which an operator sets only after Redis coordination is healthy; without it the lookup fails closed (no uncoordinated provider requests).
+
+#### Geographic environment variables
 
 | Variable | Default | Purpose |
 |---|---|---|
@@ -95,127 +274,88 @@ The reviewed village geographic integration is disabled by default.
 | `GEO_CIRCUIT_THRESHOLD_PERCENT` | `50` | Circuit breaker failure threshold percentage |
 | `GEO_CIRCUIT_RESET_MS` | `30000` | Circuit breaker reset interval in milliseconds |
 
-Enabling geographic lookup requires a valid identifying User-Agent and explicit Redis coordination activation. Follow the [geographic integration guide](docs/geo-integration.md) for configuration, activation, provider usage policy, recovery procedures and testing instructions.
+For configuration, activation, provider usage requirements, recovery procedures and testing, see the [geographic integration guide](docs/geo-integration.md) and [ADR 0006](docs/adr/0006-reviewed-village-geo-enrichment.md).
 
-## Population Records, Sources, and Data Integrity
+## Seed data
 
-Sources provide attribution for Population records. A Village can have different sourced figures for the same year; the Village/year/Source business key prevents duplicate combinations, including after soft deletion. New records require an active Village and Source. Existing historical Population records retain their source references and remain visible when the Source is soft-deleted.
+`npm run db:seed` loads [`prisma/data/localities.json`](prisma/data/localities.json). Its policy is **real data only, no invented values**: a value that could not be verified from a cited source is left empty.
 
-Source and Population reads are public. EDITOR, REVIEWER and ADMIN can create records; an editor can directly update their own PENDING records, while reviewers and administrators can update PENDING or VERIFIED records. Direct edits to VERIFIED Population and Sources preserve verification status and metadata. Only administrators can soft-delete. Source deletion requires `expectedVersion` and increments it; Population deletion requires no version and does not increment it. Source audit URL snapshots omit query strings and fragments, while the stored URL retains them.
+| Data | Contents |
+|---|---|
+| Governorates | All 16 Palestinian governorates |
+| Villages | 14 localities in Nablus, Ramallah and al-Bireh, Bethlehem and Qalqilya, with PCBS locality codes, local authorities, coordinates (from OpenStreetMap or GeoNames, noted per village), and name origin and historical overview where a source gives them |
+| Sources | 16: PCBS, ARIJ locality profiles, UNESCO and Al-Quds University |
+| Population | 140 records: PCBS mid-year population **projections** for 2017–2026 (published 2021), one preferred record per village and year. They are estimates (`isEstimate = true`), not census counts |
+| Content | 13 landmarks, 9 heritage items, 25 economic activities, 16 facilities, 2 historical events and 5 alternate names, each with its source |
+| Users | One `ADMIN` from `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 
-REVIEWER and ADMIN can verify or reject a Source using its `expectedVersion`. VERIFY moves PENDING or REJECTED to VERIFIED; REJECT moves PENDING or VERIFIED to REJECTED. A matching repeated decision is a no-op; an actual transition increments the version and records a VERIFY or REJECT audit atomically. These Source transition rules follow the Population convention as an implementation decision and require explicit team confirmation. Source reviews do not change referencing Population records, and Sources have no separate verifier or verification-time fields.
+Four villages have population records only, because no verifiable source was found for their other content. Load tests use separate synthetic `perf-` villages (`npm run perf:data`), never the seed. More in [database.md](docs/database.md).
 
-Population anomaly detection compares a new or changed population value with the latest applicable non-deleted VERIFIED record for the Village, excluding the edited record on update. A difference greater than 50% sets `needsReview`; direct edits preserve an existing flag. REVIEWER and ADMIN can verify or reject Population records. VERIFY clears `needsReview`; verifying an already VERIFIED record with the flag set refreshes verification metadata, increments the version and writes an audit. With the flag clear, a matching repeat VERIFY is a no-op. REJECT preserves `needsReview`, clears verification metadata and preference, and selects no replacement.
+## Testing
 
-Reviewers and administrators select a VERIFIED preferred record using its `expectedVersion` and the observed `expectedPreferred` slot ID and version, or `null` for an empty slot. At most one record is preferred per Village and year. Village Population lists return preferred records by default; `includeAll=true` returns all eligible preference values, while explicit `isPreferred=true` or `false` filters by that flag. `includeAll=true` cannot be combined with `isPreferred`; `includeAll=false` permits the explicit filter. The default adds no implicit VERIFIED filter and does not fall back when no preferred record exists. An actual `referenceYear` change clears preference without selecting a replacement; other edits and an unchanged year preserve it. This default changes results for clients that previously expected all records.
-
-An EDITOR can submit an effective Change Request for a VERIFIED Population record using its `baseVersion`. Editors can list and view their own requests; reviewers and administrators can see all and approve or reject pending requests. Approval is a new verification: the Population verifier and Change Request reviewer use the same approver ID and timestamp, and `needsReview` becomes false. Approval applies the proposal, request transition and both audits in one transaction; other pending requests remain pending and can become stale. Self-approval is prohibited, including for administrators; self-rejection is allowed.
-
-The requesting EDITOR can withdraw their own pending request without changing Population, even if the target has become unavailable. As an implementation choice, withdrawal uses the `REJECTED` state, the comment `Withdrawn by requester`, and `withdrawn=true` in the REJECT audit's after snapshot. It is serialized with approval and rejection.
-
-Versioned writes check `expectedVersion` or `baseVersion` and return a conflict for stale values. Authorized matching no-ops do not update or audit; mutations requiring an increment at the signed 32-bit maximum conflict. Guarded writes, uniqueness constraints and locks protect concurrent changes. Business changes and their audits share transactions, so audit failure rolls back the change. Audit records are application-managed, not a database-enforced immutable ledger. See [ADR-0007](docs/adr/0007-conflicting-population-information.md).
-
-### API endpoints
-
-All paths include the `/api/v1` prefix. These 21 operations are described in the [Sources](docs/openapi/sources.yaml), [Population](docs/openapi/population.yaml), and [Change Requests](docs/openapi/change-requests.yaml) OpenAPI documents.
-
-| Module | Method and path | Purpose |
+| Level | Command | What it covers |
 |---|---|---|
-| Sources | `GET /api/v1/sources` | List sources |
-| Sources | `POST /api/v1/sources` | Create a source |
-| Sources | `GET /api/v1/sources/{id}` | Get a source |
-| Sources | `PATCH /api/v1/sources/{id}` | Update a source |
-| Sources | `DELETE /api/v1/sources/{id}` | Soft-delete a source |
-| Sources | `POST /api/v1/sources/{id}/verify` | Verify a source |
-| Sources | `POST /api/v1/sources/{id}/reject` | Reject a source |
-| Population | `GET /api/v1/villages/{villageId}/population-records` | List a Village's records |
-| Population | `POST /api/v1/villages/{villageId}/population-records` | Create a record |
-| Population | `GET /api/v1/population-records/{id}` | Get a record |
-| Population | `PATCH /api/v1/population-records/{id}` | Update a record |
-| Population | `DELETE /api/v1/population-records/{id}` | Soft-delete a record |
-| Population | `POST /api/v1/population-records/{id}/verify` | Verify a record |
-| Population | `POST /api/v1/population-records/{id}/reject` | Reject a record |
-| Population | `POST /api/v1/population-records/{id}/preferred` | Select a preferred record |
-| Change Requests | `POST /api/v1/change-requests` | Submit a proposal |
-| Change Requests | `GET /api/v1/change-requests` | List requests |
-| Change Requests | `GET /api/v1/change-requests/{id}` | Get a request |
-| Change Requests | `POST /api/v1/change-requests/{id}/approve` | Approve a proposal |
-| Change Requests | `POST /api/v1/change-requests/{id}/reject` | Reject a request |
-| Change Requests | `POST /api/v1/change-requests/{id}/withdraw` | Withdraw an owned request |
+| Unit and HTTP | `npm test` | Services, schemas, middlewares and routes with supertest; PostgreSQL and Redis are mocked, so no services are needed |
+| Integration | `npm run test:integration:isolated` | All 22 suites in `tests/integration`, each in its own Vitest process on a fresh PostgreSQL 16 and Redis 7 container pair: real SQL, constraints, locks, concurrency and raw queries |
+| Load | k6 scripts in [`k6/`](k6) | Search, village details and write scenarios ([performance.md](docs/performance.md)) |
 
-The OpenAPI documents define request bodies, responses and authorization details. An Apidog import should be reviewed against the shared project's existing operations and environments; no import is implied by these files.
+The isolated runner needs Docker with Linux containers, installed dependencies and a generated Prisma client; it does not load `.env`, seed data or use Compose, and it removes only its own labeled containers. Each suite checks that its target is the disposable database it expects before writing anything. Suite inventory, guards, diagnostics and the per-module standalone runners: [integration-testing.md](docs/integration-testing.md).
 
-### Write performance
+GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs on every pull request and on `main`, in four jobs: **typecheck, tests and build**; **dependency audit** (fails on any unreviewed high or critical advisory); **all isolated integration suites**; and **migrations**, which applies every migration to an empty PostgreSQL 16 and fails if `schema.prisma` has changes without a migration.
 
-The [isolated k6 workload](k6/write-performance/README.md) exercises Source and Population writes at an older baseline, not Change Request approval or withdrawal. A single local 20-VU/60-second comparison reported 15,951 requests, 262.20 requests/s, p50/p95/p99 of 70.28/170.52/277.18 ms, 4,785 expected conflicts and 9,570 expected and actual audit rows, with no unexpected responses or contract failures. Rate limiting was disabled. This closed-loop laptop run is descriptive, not a production-capacity target or proof of a PostgreSQL lock wait.
+## Performance
 
-## Villages and alternate names: who may do what
+Load tests use [k6](https://k6.io) with 20 virtual users for 60 s after a discarded warm-up, on 20,014 villages and 26,068 alternate names, under a quiet-machine gate. Rate limiting is disabled for the runs only.
 
-Village reads are public. Writes need a token, and the role decides what is allowed (the full table is in [`docs/openapi/villages.yaml`](docs/openapi/villages.yaml)):
+| Scenario | Result |
+|---|---|
+| **Village search** (`GET /villages?search=`), the optimisation | A sequential scan was the bottleneck. `pg_trgm` GIN indexes plus a `UNION` rewrite of the query took the median from **908 ms to 176 ms**, p95 from 1,305 ms to 335 ms, and throughput from 22.7 to 108.7 requests/s, with 0 errors and identical results |
+| **Village details** (`GET /villages/:idOrSlug`) | 330.7 requests/s, 0 errors, p50 52.2 ms and p95 95.6 ms over all requests on an isolated stack, with no cache |
+| **Village writes** (create, update, verify, reject and delete, each with its audit row) | 133.5 requests/s, 0 errors |
+| **Source and population writes** (isolated workload) | 262.2 requests/s, average 82.5 ms, p95 170.5 ms, 0 % failed requests; 4,785 deliberate `409` conflicts, and every successful write matched by its audit row |
 
-| Action | EDITOR | REVIEWER | ADMIN |
-|---|---|---|---|
-| Create a village, add an alternate name, record a nearby place | yes | yes | yes |
-| Edit a village or an alternate name | only their own `PENDING` one | any | any |
-| Verify or reject a village | no | yes | yes |
-| Verify or reject an alternate name (`POST /api/v1/villages/{id}/names/{nameId}/verify` and `/reject`) | no | yes | yes |
-| Delete a village, an alternate name or a nearby place | no | no | yes |
+Method, all metrics, `EXPLAIN` output and caveats: [performance.md](docs/performance.md), [k6/](k6) and [k6/write-performance](k6/write-performance/README.md).
 
-Verifying or rejecting an alternate name works exactly like it does for a village. The request body carries the `version` the reviewer read; a stale one is a 409 and writes nothing. A decision increments `version` and writes one `VERIFY` or `REJECT` row to the audit log in the same transaction. A missing or deleted village or name is a 404, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
+## Documentation
 
-A village cannot have two active alternate names with the same text (ignoring case) in the same language: the second one is a `409 VILLAGE_NAME_EXISTS`, on create and on update. The service checks this first, and a partial unique index on `village_names` (`village_id`, `language`, `lower(name)`, where the name is not deleted) makes sure that two simultaneous requests cannot both succeed.
-
-Nearby places have no owner rule and no verification status, so any EDITOR, REVIEWER or ADMIN may record one and only an ADMIN may remove one. `GET /api/v1/villages/{id}/nearby` leaves out a relation whose other village is soft-deleted, in both directions and in the radius search; the relation rows themselves stay in the database.
-
-### Village Statistics
-
-`GET /api/v1/villages/:id/statistics` is public and accepts a UUID. It returns
-`{ data: { villageId, landmarks: { total, byType }, facilities: { total, byType } } }`.
-Counts describe records, not necessarily individual physical sites or buildings.
-Every Prisma enum category appears in declaration order, including zeros; totals
-equal the grouped sums. All verification statuses remain visible. Deleted children
-are excluded; missing/deleted villages return 404.
-
-The repository uses one parameterized Prisma `$queryRaw` statement with independent
-PostgreSQL `GROUP BY` branches. Village existence and counts share one statement
-snapshot, without child-table join multiplication. Raw SQL fulfills the team's
-selected-SQL commitment; no performance advantage over Prisma `groupBy` is claimed.
-There are no writes, audit entries, new indexes, migrations or response caches.
-See [OpenAPI](docs/openapi/villages.yaml).
-
-Targeted tests: `npm test -- --run tests/village-statistics.test.ts`.
-Real PostgreSQL/Redis tests: `node scripts/test-statistics-integration.mjs`.
-The runner applies existing migrations only to uniquely named, ownership-checked
-disposable containers on random loopback ports and removes only those containers.
-It does not load `.env` or contact Nominatim.
+| Document | Contents |
+|---|---|
+| [architecture.md](docs/architecture.md) | System context, modules and owners, layers, request lifecycle, route access, API conventions |
+| [erd.md](docs/erd.md) | Entity relationship diagrams generated from the Prisma schema, constraints and indexes |
+| [engineering-decisions.md](docs/engineering-decisions.md) | Module boundaries, DTOs and errors, transactions, indexing, caching, logging, configuration, testing, security, and the team's agreements versus the final implementation |
+| [security.md](docs/security.md) | Final security review, rate limiting, dependency audit |
+| [performance.md](docs/performance.md) | k6 measurements: search before and after the optimisation, village details, writes |
+| [integration-testing.md](docs/integration-testing.md) | Isolated integration runner, suite inventory, guards and CI job |
+| [geo-integration.md](docs/geo-integration.md) | Nominatim integration guide |
+| [database.md](docs/database.md), [auth.md](docs/auth.md), [sources.md](docs/sources.md) and the module pages | Module-level notes |
+| [docs/openapi](docs/openapi) | 13 OpenAPI 3.0 files, one per area (also in the team's Apidog project) |
+| [docs/adr](docs/adr) | Architecture decision records 0001–0007, all accepted |
 
 ## Project structure
 
 ```
-prisma/          Prisma schema, migrations and seed
+prisma/          Prisma schema, migrations, seed and the seed dataset (data/localities.json)
 src/
   config/        Environment validation (zod)
-  modules/       Feature modules (villages, heritage, events, ...)
-  integrations/  External services
-  shared/        DB/Redis clients, logger, errors, middlewares
+  modules/       Feature modules (auth, users, villages, governorates, sources, population,
+                 change-requests, events, landmarks, heritage, economy, facilities, audit)
+  integrations/  External services (geo: Nominatim behind a provider interface)
+  shared/        DB/Redis clients, logger, errors, pagination, middlewares
   app.ts         Express app setup
   routes.ts      API router (/api/v1)
   server.ts      HTTP server and graceful shutdown
-docs/            Architecture decision records and images
-tests/           Tests
-k6/              Load tests
+docs/            Architecture, ERD, engineering decisions, security, performance, OpenAPI specs and ADRs
+tests/           Unit and HTTP tests; tests/integration for real-database tests
+scripts/         Isolated integration runners and their safety guards, dependency audit check
+k6/              Load tests, data scripts and results
+.github/         CI workflow
 ```
 
-## Village data coverage
+## Team
 
-`GET /api/v1/villages/{id}/coverage` is public and accepts a village UUID. It reports field availability and active, publicly readable records in six sections, including all verification statuses and all Population alternatives. A missing or soft-deleted village returns 404. See the [coverage OpenAPI contract](docs/openapi/coverage.yaml) for the schema, denominators, applicability, and interpretation. `generatedAt` is the UTC response generation time; policy version `1.0` identifies these counting rules.
-
-A section total counts active rows of that section in an active village, including rows with deleted sources. Both verification and source categories partition that total. Source associations exist in all six sections; Population requires a source. A deleted or missing referenced source is unavailable, and its metadata is never returned. Population preferred and alternative counts use the stored flag, without fallback; distinct reference years count a year once even when sources disagree. `needsReview` is the stored flag, not a fresh anomaly calculation.
-
-Historical years come from Population `referenceYear`, event `eventYear`, and economy/facility `asOfYear`; landmarks and heritage have no historical-year field and are marked inapplicable. Null years in applicable sections mean no recorded year. Soft-deleted content is excluded. Blank text is missing; numeric zero is present; one coordinate is partial. No missing record proves a village lacks an activity, site, facility or event. Verified status, a source, or coordinates do not independently guarantee accuracy or reliability, and old historical data is not automatically invalid. This is database coverage, not a judgment of the village.
-
-The endpoint uses one parameterized SQL statement with independent content branches, an active-village sentinel, and one source join per content row. PostgreSQL provides one statement snapshot. Existing village primary keys, section `village_id` indexes and source primary key support lookup; actual plans depend on data and statistics. Counts are checked against JavaScript's safe-integer limit. No cache, mutation, audit, external provider, or additional index is involved.
-
-For isolated PostgreSQL verification, first run `npm ci` to install the locked development dependencies, including `ajv@8.20.0` and `js-yaml@4.3.2`, followed by `npm run prisma:generate` to generate the Prisma client as in CI. Then run `node scripts/test-coverage-integration.mjs`. It creates uniquely named temporary PostgreSQL and Redis containers, verifies ownership and an empty public schema, applies existing migrations, runs `tests/integration/coverage.postgres.integration.ts`, and removes only its own labeled containers. Docker execution requires explicit authorization. The HTTP contract test resolves both validation packages from the project and fails if either is unavailable. Set `QARYATI_DOCKER` if the Docker executable is not on PATH.
-
-CI owners can instead provide a guarded disposable target conforming to `scripts/coverage-integration-safety.mjs`, including the separate `coverage_guard.marker`, database comment and Redis marker, then run `node node_modules/vitest/vitest.mjs run --config vitest.integration.config.ts tests/integration/coverage.postgres.integration.ts`. The current shared migration job's `ci` database and credentials do not satisfy these guards. Never target persistent data.
+| Member | Area |
+|---|---|
+| Hala Awwad | Platform: project setup, database and seed data, authentication, permissions, user management, security, CI, population growth, documentation |
+| Yaman Abo Asal | Villages, search, alternate names, governorates, nearby villages, read performance |
+| Sara Abd-aldayem | Sources, population, verification, audit, change requests, village data coverage, write performance |
+| Zeina Anabtawi | Historical events, landmarks, heritage, economy, facilities, village statistics, geographic integration, isolated integration testing |
