@@ -14,6 +14,7 @@ const id = '11111111-1111-4111-8111-111111111111';
 const villageId = '22222222-2222-4222-8222-222222222222';
 const actorId = '33333333-3333-4333-8333-333333333333';
 const sourceId = '44444444-4444-4444-8444-444444444444';
+const replacementSourceId = '55555555-5555-4555-8555-555555555555';
 const secret = 'landmark-tests-secret-at-least-32-characters';
 const tx = { landmark: { findFirst: mocks.find, updateMany: mocks.update },
   auditLog: { create: mocks.audit }, $queryRaw: mocks.lock, source: { findFirst: mocks.source } };
@@ -43,7 +44,7 @@ beforeEach(() => {
     const text = query.join('');
     return (text.includes('FROM villages') ? villageActive : text.includes('FROM sources') ? sourceActive : !!row) ? [{ id }] : [];
   });
-  mocks.source.mockImplementation(async () => sourceActive ? { id: sourceId } : null);
+  mocks.source.mockImplementation(async ({ where }) => sourceActive ? { id: where.id } : null);
   mocks.update.mockImplementation(async ({ where, data }) => {
     if (!row || row.deletedAt || !villageActive || (where.version !== undefined && row.version !== where.version)) return { count: 0 };
     for (const [key, value] of Object.entries(data)) {
@@ -118,21 +119,54 @@ describe('landmark writes through HTTP, service and repository', () => {
     mocks.update.mockImplementationOnce(async () => { if (operation === 'edit') row!.version++; else row!.deletedAt = new Date(); return { count: 0 }; });
     expect((await call('patch')).status).toBe(operation === 'edit' ? 409 : 404); expect(audits).toEqual([]);
   });
-  it('locks and validates a replacement source, allowing unrelated edits when old source is deleted', async () => {
-    sourceActive = false;
-    expect((await call('patch', { version: 1, sourceId })).status).toBe(404);
-    expect(mocks.update).not.toHaveBeenCalled();
-    expect((await call('patch')).status).toBe(200);
-  });
-  it('updates valid sources and clears nullable fields without changing identity', async () => {
-    const response = await call('patch', { version: 1, sourceId, nameEn: null, description: null, latitude: null, longitude: null });
+  it.each([
+    { label: 'omitted sourceId with a deleted existing source', supplied: undefined, active: false },
+    { label: 'unchanged active sourceId', supplied: sourceId, active: true },
+    { label: 'unchanged soft-deleted sourceId', supplied: sourceId, active: false },
+  ])('preserves attribution without source revalidation for $label', async ({ supplied, active }) => {
+    sourceActive = active;
+    const response = await call('patch', { version: 1, nameEn: 'New name', ...(supplied ? { sourceId: supplied } : {}) });
     expect(response.status).toBe(200);
-    expect(response.body.data).toMatchObject({ id, villageId, sourceId, nameEn: null, latitude: null, longitude: null });
-    expect(mocks.source).toHaveBeenCalled();
+    expect(response.body.data).toMatchObject({ sourceId, nameEn: 'New name', version: 2, verificationStatus: 'PENDING' });
+    expect(mocks.source).not.toHaveBeenCalled();
+    expect(mocks.lock.mock.calls.map(([query]) => (query as TemplateStringsArray).join('?').trim())).toEqual([
+      'SELECT id FROM villages WHERE id = ?::uuid AND deleted_at IS NULL FOR SHARE',
+    ]);
+    expect(audits).toEqual([expect.objectContaining({ action: 'UPDATE',
+      before: expect.objectContaining({ sourceId, version: 1 }),
+      after: expect.objectContaining({ sourceId, version: 2 }) })]);
+  });
+  it('locks and validates an active replacement source and clears nullable fields without changing identity', async () => {
+    const response = await call('patch', { version: 1, sourceId: replacementSourceId, nameEn: null, description: null, latitude: null, longitude: null });
+    expect(response.status).toBe(200);
+    expect(response.body.data).toMatchObject({ id, villageId, sourceId: replacementSourceId, nameEn: null, latitude: null, longitude: null, version: 2 });
+    expect(mocks.source).toHaveBeenCalledWith(expect.objectContaining({ where: { id: replacementSourceId, deletedAt: null } }));
     expect(mocks.lock.mock.calls.map(([query]) => (query as TemplateStringsArray).join('?').trim())).toEqual([
       'SELECT id FROM villages WHERE id = ?::uuid AND deleted_at IS NULL FOR SHARE',
       'SELECT id FROM sources WHERE id = ?::uuid AND deleted_at IS NULL FOR SHARE',
     ]);
+    expect(mocks.lock.mock.calls[1]?.[1]).toBe(replacementSourceId);
+    expect(audits).toEqual([expect.objectContaining({ action: 'UPDATE',
+      before: expect.objectContaining({ sourceId, version: 1 }),
+      after: expect.objectContaining({ sourceId: replacementSourceId, version: 2 }) })]);
+  });
+  it('rejects a soft-deleted replacement source without changing content or auditing', async () => {
+    sourceActive = false;
+    const original = { ...row! };
+    const response = await call('patch', { version: 1, sourceId: replacementSourceId });
+    expect(response.status).toBe(404);
+    expect(response.body.error.code).toBe('NOT_FOUND');
+    expect(mocks.lock.mock.calls[1]?.[1]).toBe(replacementSourceId);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(row).toEqual(original);
+    expect(audits).toEqual([]);
+  });
+  it('returns the documented 413 envelope for an oversized DELETE JSON body before mutation', async () => {
+    const response = await call('delete', { padding: 'x'.repeat(1024 * 1024) });
+    expect(response.status).toBe(413);
+    expect(response.body.error).toMatchObject({ code: 'PAYLOAD_TOO_LARGE', details: [], requestId: expect.any(String) });
+    expect(mocks.transaction).not.toHaveBeenCalled();
+    expect(audits).toEqual([]);
   });
   it.each(['patch', 'delete'] as const)('rejects %s if the parent disappears before its lock is acquired', async method => {
     mocks.lock.mockResolvedValueOnce([]);

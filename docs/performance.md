@@ -1,6 +1,6 @@
 # Village search performance
 
-This page records the village list search (`GET /api/v1/villages?search=`) measurements and the completed [Village write scenario](#write-scenario). A separate isolated [Source and Population write scenario](#source-and-population-write-scenario) has also been measured.
+This page records the village list search (`GET /api/v1/villages?search=`) measurements and the completed [Village write scenario](#write-scenario). A separate isolated [Source and Population write scenario](#source-and-population-write-scenario) has also been measured. The [village details scenario](#village-details-scenario) measures `GET /api/v1/villages/{idOrSlug}`.
 
 **Summary:** with 20,014 villages and 26,068 alternate names, the median request went from 908 ms to 176 ms and throughput from 22.7 to 108.7 requests per second, with no errors and identical search results. Trigram indexes alone gave a modest gain; the search query also had to be rewritten as a `UNION` before Postgres would use them for `villages`.
 
@@ -172,3 +172,47 @@ The slowest single request was a `create` at 1,103 ms; every other request finis
 - **Closed-loop, small hardware.** Twenty virtual users each wait for their answer before the next request, so the request rate follows from the latencies, on a laptop with the database, the application and the load generator on the same machine. Absolute numbers will differ elsewhere.
 
 `npm run perf:clean` removes the `perf-` and `perf-w-` villages, their alternate names and their audit rows afterwards. `SCENARIO=writes k6/tools/measure.sh` reruns the measurement with the same procedure (see the [tools README](../k6/tools/README.md)).
+
+## Village details scenario
+
+[`k6/village-details.js`](../k6/village-details.js) measures `GET /api/v1/villages/{idOrSlug}`: a village by UUID, by slug, and ids and slugs that do not exist. It reads only, so it needs no login and writes nothing. It was run on `main` at `5125d27` (the `UNION` search and the trigram indexes are in place; the details endpoint itself was not changed for this measurement), on 2026-12-01, on an **isolated Compose project** (`qaryati-perf`) with its own containers, ports and database, so the normal stack and its data were not used.
+
+**What it does.** `setup()` collects real ids and slugs through the list endpoint: 10 random pages of 100 villages (about 1,000 synthetic `perf-` villages) and the oldest 100 villages, of which 14 are the real ones with alternate names, population records and nearby places; about one request in ten for a village that exists is for a real one. Each iteration picks one kind by weight:
+
+- `uuid` (40 %): `GET /villages/<uuid>` of a village that exists. Checks: status 200, the answer is that village (`id` and `slug` match), and the basic fields are there (`id`, `slug`, `nameAr`, `verificationStatus`, `version`, `governorate`, `names`).
+- `slug` (40 %): the same by slug.
+- `not_found` (20 %): a UUID or a slug that no village has, half each. The correct answer is 404 `NOT_FOUND` with a request id; it is declared an expected response and is not an error. A 404 for a village that exists, or any other status, is an error.
+
+The setup requests are tagged and not part of the numbers.
+
+**Setup.** 20 virtual users, 60 s measured after a 15 s warm-up that is discarded, k6 1.0.0 in a container on the project's network, the same machine and Docker stack as the other measurements. The isolated database was created fresh: the migrations were applied by the application at start, the seed loaded the 14 real villages, and `npm run perf:data -- --count=20000 --seed=1` the synthetic ones, giving 20,014 villages and 26,068 alternate names (the same data as the other measurements). `RATE_LIMIT_ENABLED=false` applied to the isolated project only; the normal `.env` was not changed. The project, its volumes and its image were removed afterwards.
+
+The quiet-machine gate was passed on the fourth check (the first three were above the limits: CPU 13 %, 12 % and 24 %, lowest free RAM 626, 620 and 650 MB against 650 MB; the third also had CPU above 20 %). Conditions in the 30 s before the warm-up: average CPU 12 %, lowest free RAM 694 MB, no Chrome, 6 Edge processes running. The normal stack was still running but idle.
+
+### Results
+
+20 virtual users for 60 s: 20,232 requests, **330.68 requests per second**, **0 errors**, all 56,611 checks passed.
+
+| | Requests | Req/s | Average | p50 | p95 | p99 | Max |
+|---|---|---|---|---|---|---|---|
+| **All requests** | 20,232 | 330.68 | 58.8 ms | **52.2 ms** | **95.6 ms** | **143.6 ms** | 335.2 ms |
+| `uuid` | 8,227 | 134.5 | 56.5 ms | 50.1 ms | 91.5 ms | 137.5 ms | 335.2 ms |
+| `slug` | 7,920 | 129.4 | 56.6 ms | 50.2 ms | 92.3 ms | 131.3 ms | 280.3 ms |
+| `not_found` (404 expected) | 4,085 | 66.8 | 67.5 ms | 61.1 ms | 106.8 ms | 161.3 ms | 306.9 ms |
+
+[Result](../k6/results/2026-12-01-details-isolated-20k.txt) and [raw k6 output](../k6/results/2026-12-01-details-isolated-20k.json). The error rate is 0.00 % for every kind.
+
+**What the numbers show.**
+- By UUID and by slug cost the same (about 56.5 ms on average, p95 about 92 ms).
+- A request for a village that does not exist is about 11 ms slower on average (67.5 ms against 56.5 ms) than one that exists. This run does not say why; the 404 path was not profiled.
+
+### Caveats
+
+- **One run of 60 s.** The same allowance as for the other measurements applies (about ±10 %); do not read a difference of a few milliseconds as real. The gap for 404s is larger than that, but it comes from one run.
+- **The machine was not idle.** The gate was passed, but Edge was still running (6 processes) and the normal stack was up, so other load may have added to the latencies. An earlier run of the same scenario the same day, on the normal stack and its development database, gave a similar order of magnitude (360 requests/s, p50 50.1 ms, p95 81.2 ms); it was replaced by this isolated run.
+- **Closed-loop, small hardware.** Twenty virtual users each wait for their answer before the next request, on a laptop with the database, the application and the load generator on the same machine. Absolute numbers will differ elsewhere.
+- **A limited set of ids.** Requests draw from about 1,000 synthetic and 14 real villages, so after the warm-up most rows are in the database's cache. A read of a cold, rarely used village is not represented.
+- **No baseline.** Nothing was changed in the details endpoint, so there is nothing to compare these numbers with yet; they are a reference for later changes.
+- **Rate limiting was off** for the run, as for the other measurements. The real limits are not part of these numbers.
+
+To rerun it on an isolated stack, see [`k6/tools/README.md`](../k6/tools/README.md). `npm run perf:clean` removes the `perf-` villages from the normal database if they were loaded there; on the isolated project, `docker compose -p qaryati-perf down -v` removes everything.

@@ -43,6 +43,31 @@ function placeNameExists(): AppError {
   ]);
 }
 
+function nameExists(): AppError {
+  return new AppError(409, 'VILLAGE_NAME_EXISTS', 'This village already has this name in this language', [
+    { field: 'name', message: 'Name already exists for this village and language' },
+  ]);
+}
+
+/** Name of the partial unique index on village_names (see the migration 20261201120000_village_names_unique_active). */
+const NAME_UNIQUE_INDEX = 'village_names_village_language_name_active_key';
+
+/**
+ * The database side of the duplicate-name rule. The check in assertNameRules gives the normal answer; this catches
+ * two simultaneous requests that both passed it. Prisma reports an index it does not model as P2002 whose target is
+ * the index name or the column list (with the lower() expression split into pieces), so both are recognised.
+ */
+function nameUniqueViolation(err: unknown): AppError | null {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError) || err.code !== 'P2002') return null;
+
+  const target = String(err.meta?.target ?? '');
+  if (target.includes(NAME_UNIQUE_INDEX) || (target.includes('village_id') && target.includes('language'))) {
+    return nameExists();
+  }
+
+  return null;
+}
+
 function selfRelation(): AppError {
   return unprocessable('NEARBY_SELF_RELATION', 'relatedVillageId', 'A village cannot be nearby to itself');
 }
@@ -119,15 +144,11 @@ async function assertNameRules(
     throw unprocessable('SOURCE_NOT_FOUND', 'sourceId', 'Source does not exist');
   }
 
-  // village_names has no unique constraint, so duplicates are prevented here, inside the transaction.
-  // This is not race-proof: two requests adding the same name at the same moment can both pass this check
-  // (READ COMMITTED doesn't see the other's uncommitted insert). Closing that gap needs a unique index
-  // (e.g. on village_id, language, lower(name) WHERE deleted_at IS NULL), which is a schema change.
+  // Checked here first for a clear answer in the normal case. The partial unique index on village_names is what
+  // actually closes the race between two simultaneous requests: its violation is mapped to the same 409 below.
   if (changes.name !== undefined || changes.language !== undefined) {
     if (await writes.nameTaken(villageId, name, language, current?.id)) {
-      throw new AppError(409, 'VILLAGE_NAME_EXISTS', 'This village already has this name in this language', [
-        { field: 'name', message: 'Name already exists for this village and language' },
-      ]);
+      throw nameExists();
     }
   }
 }
@@ -142,14 +163,19 @@ export class VillageRelationsService {
 
   /** New names start as PENDING at version 1 (database defaults). */
   async addName(villageId: string, input: CreateVillageNameInput, actor: WriteActor): Promise<VillageNameResponse> {
-    return this.repository.transaction(async (writes, tx) => {
-      await ensureVillageActive(this.repository, tx, villageId);
-      await assertNameRules(writes, villageId, input, null);
+    try {
+      return await this.repository.transaction(async (writes, tx) => {
+        await ensureVillageActive(this.repository, tx, villageId);
+        await assertNameRules(writes, villageId, input, null);
 
-      const created = await writes.createName({ ...input, villageId, createdById: actor.userId });
-      await this.recordAudit(tx, actor, 'village_name', AuditAction.CREATE, created.id, null, created);
-      return toNameResponse(created);
-    });
+        const created = await writes.createName({ ...input, villageId, createdById: actor.userId });
+        await this.recordAudit(tx, actor, 'village_name', AuditAction.CREATE, created.id, null, created);
+        return toNameResponse(created);
+      });
+    } catch (err) {
+      // The transaction has rolled back, so no name and no audit row were written for the losing request.
+      throw nameUniqueViolation(err) ?? err;
+    }
   }
 
   /** Any edit bumps version and sends the name back to PENDING for review. */
@@ -161,22 +187,69 @@ export class VillageRelationsService {
   ): Promise<VillageNameResponse> {
     const { version, ...changes } = input;
 
+    try {
+      return await this.repository.transaction(async (writes, tx) => {
+        await ensureVillageActive(this.repository, tx, villageId);
+        const before = await loadName(writes, villageId, nameId);
+        // 404 (above), then 403, then 409: the same order as for a village. An editor may only edit a name they
+        // created that is still PENDING; adding a name and the nearby places are not subject to this rule.
+        assertCanEdit(before, actor, 'alternate name');
+        if (before.version !== version) throw versionConflict(before.version, 'village name');
+
+        await assertNameRules(writes, villageId, changes, before);
+
+        const changed = await writes.updateNameIfVersion(
+          nameId,
+          version,
+          { ...changes, verificationStatus: VerificationStatus.PENDING },
+          actor.userId,
+        );
+        if (changed === 0) {
+          // Changed or deleted by a concurrent request after loadName.
+          const current = await writes.findNameById(nameId);
+          if (!current || current.deletedAt) throw nameNotFound();
+          throw versionConflict(current.version, 'village name');
+        }
+
+        const after = await writes.findNameById(nameId);
+        if (!after) throw nameNotFound();
+
+        await this.recordAudit(tx, actor, 'village_name', AuditAction.UPDATE, nameId, before, after);
+        return toNameResponse(after);
+      });
+    } catch (err) {
+      throw nameUniqueViolation(err) ?? err;
+    }
+  }
+
+  /**
+   * Review decisions on an alternate name, the same as for a village: the role check is on the route
+   * (REVIEWER, ADMIN); here a missing or deleted village or name is 404, then a stale `version` is 409.
+   * Each decision bumps `version`; deciding the same thing again with the current version is allowed and
+   * is recorded again, exactly like verify and reject on a village.
+   */
+  verifyName(villageId: string, nameId: string, version: number, actor: WriteActor): Promise<VillageNameResponse> {
+    return this.decideName(villageId, nameId, version, VerificationStatus.VERIFIED, AuditAction.VERIFY, actor);
+  }
+
+  rejectName(villageId: string, nameId: string, version: number, actor: WriteActor): Promise<VillageNameResponse> {
+    return this.decideName(villageId, nameId, version, VerificationStatus.REJECTED, AuditAction.REJECT, actor);
+  }
+
+  private async decideName(
+    villageId: string,
+    nameId: string,
+    version: number,
+    status: VerificationStatus,
+    action: AuditAction,
+    actor: WriteActor,
+  ): Promise<VillageNameResponse> {
     return this.repository.transaction(async (writes, tx) => {
       await ensureVillageActive(this.repository, tx, villageId);
       const before = await loadName(writes, villageId, nameId);
-      // 404 (above), then 403, then 409: the same order as for a village. An editor may only edit a name they
-      // created that is still PENDING; adding a name and the nearby places are not subject to this rule.
-      assertCanEdit(before, actor, 'alternate name');
       if (before.version !== version) throw versionConflict(before.version, 'village name');
 
-      await assertNameRules(writes, villageId, changes, before);
-
-      const changed = await writes.updateNameIfVersion(
-        nameId,
-        version,
-        { ...changes, verificationStatus: VerificationStatus.PENDING },
-        actor.userId,
-      );
+      const changed = await writes.updateNameIfVersion(nameId, version, { verificationStatus: status }, actor.userId);
       if (changed === 0) {
         // Changed or deleted by a concurrent request after loadName.
         const current = await writes.findNameById(nameId);
@@ -187,7 +260,7 @@ export class VillageRelationsService {
       const after = await writes.findNameById(nameId);
       if (!after) throw nameNotFound();
 
-      await this.recordAudit(tx, actor, 'village_name', AuditAction.UPDATE, nameId, before, after);
+      await this.recordAudit(tx, actor, 'village_name', action, nameId, before, after);
       return toNameResponse(after);
     });
   }

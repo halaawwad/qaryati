@@ -1,6 +1,6 @@
 # Historical Events
 
-[OpenAPI](openapi/events.yaml) documents the five supported operations.
+[OpenAPI](openapi/events.yaml) documents the seven supported operations.
 
 | Method and path | Permission | Result |
 | --- | --- | --- |
@@ -9,6 +9,12 @@
 | POST `/api/v1/villages/:villageId/events` | EDITOR, REVIEWER, ADMIN | 201, PENDING, version 1 |
 | PATCH `/api/v1/events/:id` | EDITOR owns PENDING record; REVIEWER/ADMIN any active record | 200, PENDING, version +1 |
 | DELETE `/api/v1/events/:id` | ADMIN | 204, empty body |
+| POST `/api/v1/events/:id/verify` | REVIEWER, ADMIN | 200, VERIFIED, version +1 |
+| POST `/api/v1/events/:id/reject` | REVIEWER, ADMIN | 200, REJECTED, version +1 |
+
+List offsets are validated after applying page 1, limit 20 and the limit cap of 100.
+The computed `(page - 1) * effectiveLimit` must be a safe integer no greater than
+2147483647; otherwise the API returns 400 `VALIDATION_ERROR` for `query.page`.
 
 ## Model and input rules
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One k6 read measurement of GET /api/v1/villages, always with the same procedure.
+# One k6 measurement (village search, village writes or village details), always with the same procedure.
 #
 # Usage (from anywhere): k6/tools/measure.sh <label> <date> "<code description>"
 #   label: free text used in the file names, e.g. before | after-indexes | after-union
@@ -15,6 +15,8 @@
 # (or ADMIN_EMAIL / ADMIN_PASSWORD) is used to log in, and the growth of audit_logs during the measured run
 # is compared with the number of successful writes. It needs the village write endpoints and cleans up
 # with `npm run perf:clean`.
+# SCENARIO=details runs k6/village-details.js (GET /villages/{id} and /villages/{slug}, including 404s): read-only,
+# no login, no totals check; it needs the perf data (npm run perf:data) because it reads perf- villages.
 #
 # Quiet-machine gate: the machine is sampled for 30 s (average CPU, lowest free RAM). If CPU is above
 # MAX_CPU or free RAM is below MIN_RAM_MB it waits a minute and checks again, up to MAX_WAIT_MIN minutes,
@@ -25,6 +27,14 @@
 #   K6_NETWORK       Docker network of the Compose project (default: <project folder>_default)
 #   WATCH_PROCESSES  space-separated process names to count in the result header (default: "chrome msedge")
 #   POSTGRES_USER, POSTGRES_DB  read from .env when not set (default: qaryati)
+#
+# An isolated stack (all optional; without them nothing changes and the normal Compose project is used):
+#   COMPOSE_PROJECT    Compose project name, e.g. qaryati-perf; every docker compose call then uses -p <name>,
+#                      so it works on its own containers, network and volumes and never touches the normal stack
+#   COMPOSE_ENV_FILE   env file for that project (docker compose --env-file); also where POSTGRES_USER and
+#                      POSTGRES_DB are read from, instead of .env
+#   APP_PORT           host port of that stack's app, used for the health check (default 3000)
+#   K6_NETWORK         defaults to <COMPOSE_PROJECT>_default when COMPOSE_PROJECT is set
 #
 # Needs: the Compose stack running with RATE_LIMIT_ENABLED=false, the perf data loaded (npm run perf:data),
 # Docker, Node, and a Windows (PowerShell) or Linux (/proc) host. The Linux sampling is untested.
@@ -45,14 +55,26 @@ SCENARIO="${SCENARIO:-search}"
 case "$SCENARIO" in
   search) K6_SCRIPT=village-search.js ;;
   writes) K6_SCRIPT=village-writes.js ;;
-  *) echo "SCENARIO must be search or writes"; exit 2 ;;
+  details) K6_SCRIPT=village-details.js ;;
+  *) echo "SCENARIO must be search, writes or details"; exit 2 ;;
 esac
-K6_NETWORK="${K6_NETWORK:-$(basename "$ROOT" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')_default}"
+if [ -n "${COMPOSE_PROJECT:-}" ]; then
+  K6_NETWORK="${K6_NETWORK:-${COMPOSE_PROJECT}_default}"
+else
+  K6_NETWORK="${K6_NETWORK:-$(basename "$ROOT" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9_-')_default}"
+fi
+APP_PORT="${APP_PORT:-3000}"
 
-env_value() { [ -f .env ] && grep -E "^$1=" .env | head -1 | cut -d= -f2- || true; }
+# docker compose, scoped to the isolated project when COMPOSE_PROJECT / COMPOSE_ENV_FILE are set.
+DC=(docker compose)
+[ -n "${COMPOSE_PROJECT:-}" ] && DC+=(-p "$COMPOSE_PROJECT")
+[ -n "${COMPOSE_ENV_FILE:-}" ] && DC+=(--env-file "$COMPOSE_ENV_FILE")
+
+ENV_SOURCE="${COMPOSE_ENV_FILE:-.env}"
+env_value() { [ -f "$ENV_SOURCE" ] && grep -E "^$1=" "$ENV_SOURCE" | head -1 | cut -d= -f2- || true; }
 PGUSER="${POSTGRES_USER:-$(env_value POSTGRES_USER)}"; PGUSER="${PGUSER:-qaryati}"
 PGDATABASE="${POSTGRES_DB:-$(env_value POSTGRES_DB)}"; PGDATABASE="${PGDATABASE:-qaryati}"
-psql_q() { docker compose exec -T postgres psql -U "$PGUSER" -d "$PGDATABASE" -tAc "$1"; }
+psql_q() { "${DC[@]}" exec -T postgres psql -U "$PGUSER" -d "$PGDATABASE" -tAc "$1"; }
 
 # The k6 container mounts the k6/ folder; on Git Bash the Docker daemon needs the Windows form of the path.
 K6_DIR="$( (cd k6 && pwd -W 2>/dev/null) || (cd k6 && pwd) )"
@@ -90,9 +112,9 @@ process_counts() {
 }
 
 echo "== recreate app, wait healthy"
-docker compose up -d --no-build --force-recreate app >/dev/null 2>&1
-for _ in $(seq 1 60); do curl -sf localhost:3000/api/v1/health >/dev/null && break; sleep 2; done
-[ "$(docker compose exec -T app printenv RATE_LIMIT_ENABLED | tr -d '\r')" = "false" ] || { echo "RATE_LIMIT_ENABLED is not false in the app container"; exit 1; }
+"${DC[@]}" up -d --no-build --force-recreate app >/dev/null 2>&1
+for _ in $(seq 1 60); do curl -sf "localhost:${APP_PORT}/api/v1/health" >/dev/null && break; sleep 2; done
+[ "$("${DC[@]}" exec -T app printenv RATE_LIMIT_ENABLED | tr -d '\r')" = "false" ] || { echo "RATE_LIMIT_ENABLED is not false in the app container"; exit 1; }
 
 echo "== analyze + counts"
 psql_q "ANALYZE villages; ANALYZE village_names;" >/dev/null

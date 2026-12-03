@@ -123,6 +123,16 @@ function activeVillage(village: (VillageRef & { deletedAt: Date | null }) | null
   return ref;
 }
 
+/**
+ * A relation to a village that has been soft-deleted is not shown, in either direction (the repository already
+ * filters them; this keeps the rule in one readable place). A place that is not a village stays.
+ */
+function isVisibleRelation(row: NearbyPlaceRow, villageId: string): boolean {
+  if (row.villageId !== villageId) return activeVillage(row.village) !== null;
+
+  return row.relatedVillageId === null || activeVillage(row.relatedVillage) !== null;
+}
+
 function toNearbyPlace(row: NearbyPlaceRow, villageId: string): NearbyPlace {
   const common = { relation: row.relation, distanceKm: row.distanceKm };
 
@@ -277,7 +287,7 @@ export class VillageService {
 
     if (query.radiusKm === undefined) {
       const rows = await this.repository.findNearbyPlaceRows(village.id);
-      return rows.map((row) => toNearbyPlace(row, village.id));
+      return rows.filter((row) => isVisibleRelation(row, village.id)).map((row) => toNearbyPlace(row, village.id));
     }
 
     if (village.latitude === null || village.longitude === null) {

@@ -13,6 +13,7 @@ This page collects the internal engineering choices the course leaves to the tea
 | Configuration and environments | [7](#7-configuration-and-environments) |
 | Testing | [8](#8-testing) |
 | Security configuration | [9](#9-security-configuration) |
+| Team agreements versus the final implementation | [10](#10-team-agreements-versus-the-final-implementation) |
 
 ## 1. Module boundaries and architecture
 
@@ -76,14 +77,47 @@ If Redis is down, rate limiting lets requests through with a warning, and the ge
 |---|---|---|
 | Unit | Services, schemas, middlewares, helpers | vitest; the repository, Prisma (`shared/db`) and Redis (`shared/cache`) are mocked with `vi.mock`, so business rules are tested without infrastructure |
 | HTTP | Routes, middleware order, status codes, error format | supertest against `createApp()`, with the same mocks |
-| Integration (opt-in) | Real SQL, constraints, locks, concurrency, raw queries | `npm run test:integration` against a real local PostgreSQL (and Redis for geo); each file checks its target database first |
+| Integration | Real SQL, constraints, locks, concurrency, raw queries | `npm run test:integration:isolated` creates fresh PostgreSQL/Redis per suite and preserves every target guard; runs locally and in CI ([guide](integration-testing.md)) |
 | Load | Read search and authenticated writes | k6 ([performance.md](performance.md), [k6/write-performance](../k6/write-performance/README.md)) |
-| CI | Every pull request and `main` | GitHub Actions: typecheck, unit and HTTP tests, build, a dependency audit (`npm run audit:check`), and a migration check against an empty PostgreSQL 16 |
+| CI | Every pull request and `main` | GitHub Actions: typecheck, unit and HTTP tests, build, dependency audit, migration check against empty PostgreSQL 16, and a separate mandatory isolated integration job |
 
 **Test data:** unit tests build their own small fixtures in each file. `prisma/seed.ts` loads realistic sample data (an admin, governorates, villages, sources and content) for manual and API testing. Load tests use synthetic `perf-` villages created and removed by `npm run perf:data` / `perf:clean`, so they never touch real rows.
 
 **Why mock in unit tests:** they stay fast and run anywhere (including CI without services). What mocks cannot prove (SQL, constraints, locking) is covered by the integration tests.
 
+**Coverage runner guard:** reuse the centralized disposable lifecycle and the original Coverage validator. Before migrations, verify the host-loopback database identity with a bounded Prisma CLI SQL assertion from the isolated temporary directory, then check public catalog objects and provision/read back the database, guard-table and Redis markers. Using the CLI avoids importing an application client with generated `.env` paths. See [integration testing](integration-testing.md#coverage-target).
+
 ## 9. Security configuration
 
 Password hashing (bcrypt, cost 12), token lifetimes (15-minute access JWT, 7-day rotating refresh token), CORS, rate limits and secret handling are described in [security.md](security.md) and [ADR 0004](adr/0004-authentication-tokens.md).
+
+## 10. Team agreements versus the final implementation
+
+The team split the work in October 2026 and agreed on a feature list per member. A final audit on 2026-12-01 compared that list with `main`. This section records where the result differs from the plan, and why, so the differences are decisions rather than gaps nobody noticed.
+
+### Built as agreed, or added during the final review
+
+| Agreement | Final state |
+|---|---|
+| Population as history, not one number | 2017–2026 figures for every seeded village, one preferred record per year. They are PCBS mid-year population **projections** (published 2021), not census counts, and are stored with `isEstimate = true` ([database.md](database.md)) |
+| Population growth with a window function | `GET /villages/:villageId/population-growth` computes year-over-year change with `LAG()` in raw SQL |
+| Village statistics with raw SQL | `GET /villages/:id/statistics` counts landmarks and facilities per type with `GROUP BY` in raw SQL |
+| Verification for every content type | Verify / reject endpoints for villages, alternate names, sources, population records, events, landmarks, heritage, economy and facilities |
+| No duplicate alternate names | Checked in the service and enforced by a partial unique index, so two requests at the same moment cannot both succeed |
+| Nearby villages | Distance search with Haversine in raw SQL; relations to a deleted village are hidden in both directions |
+| Dependency audit | CI fails on any unreviewed high or critical npm advisory ([security.md](security.md)) |
+
+### Deliberately different from the plan
+
+| Agreement | Decision | Why |
+|---|---|---|
+| Redis cache for village reads | Not built. Redis caches only the external geo lookups | The measured search bottleneck was a sequential scan, fixed with trigram indexes and a `UNION` (908 ms → 176 ms median). A read cache would add invalidation on every edit and review for little gain ([section 5](#5-caching)). The village-details k6 scenario confirms it: on an isolated stack with 20,014 villages, 20 virtual users for 60 s read villages by id and slug (and some ids that do not exist) at 330.68 requests per second, with a p50 of 52.2 ms, a p95 of 95.6 ms, a p99 of 143.6 ms and no errors, with no cache ([performance.md](performance.md#village-details-scenario)). Caching becomes the next step only if a later measurement shows a bottleneck that indexes cannot fix |
+| Change requests for every content type | Implemented for population records only. For villages and the content modules, an `EDITOR` who edits a reviewed record gets `403 CHANGE_REQUEST_REQUIRED`, and a `REVIEWER` or `ADMIN` makes the change directly | Each entity type needs its own proposal validation and apply step inside the same transaction as the audit. Population, where conflicting sources are the core problem ([ADR 0007](adr/0007-conflicting-population-information.md)), was done first; the other types are planned and the table already supports them (`entity_type`, `entity_id`) |
+| A repeated review behaves the same everywhere | Villages, alternate names and the five content modules bump `version` and audit a repeated verify or reject. Sources and population records treat it as a no-op, with one exception: re-verifying a `VERIFIED` population record that has `needs_review` set clears the flag, refreshes `verified_by_id` / `verified_at`, bumps `version` and writes an audit row | Both are safe under optimistic locking; the modules were built in parallel and the difference was found in the final audit, too late to change without risk. It is documented per endpoint in the OpenAPI files |
+| Rich content for every seeded village | Four villages have population records only; coordinates are only stored where a cited source gives them | The dataset policy is real, sourced data only: a value that cannot be verified stays empty instead of being invented |
+| Instant role changes | An access token keeps its role for up to 15 minutes after an admin changes the role; refresh tokens are revoked on deactivation | Checking the user on every request would add a database query to every protected call; accepted in [security.md](security.md), finding 7 |
+
+
+### Village coverage read model
+
+The coverage endpoint follows the existing Statistics read-model precedent: a dedicated village repository reads the six content tables directly for one cross-module report rather than importing their repositories. This coupling is confined to the read model and must track each module's public visibility and schema. One parameterized statement uses independent `UNION ALL` branches, then groups once and joins source IDs to the source primary key, avoiding cross-section fan-out and providing a single PostgreSQL statement snapshot. It counts all public active statuses and Population alternatives (`includeAll` policy), excludes deleted content and parents, and retains records whose source was deleted. Existing village foreign-key indexes and source primary key are available; no production performance claim or cache is assumed. See [coverage OpenAPI](openapi/coverage.yaml) for metric definitions and limitations.

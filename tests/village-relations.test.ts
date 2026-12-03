@@ -84,6 +84,9 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
   /** Runs right before updateNameIfVersion, to simulate a concurrent request. */
   beforeNameUpdate: (() => void) | undefined;
   createNearbyError: unknown;
+  /** Thrown by createName / updateNameIfVersion, to simulate the unique index firing in a race. */
+  createNameError: unknown;
+  updateNameError: unknown;
   private nextId = 1;
 
   private newId(): string {
@@ -141,6 +144,7 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
   }
 
   async createName(data: VillageNameCreateData): Promise<VillageName> {
+    if (this.createNameError) throw this.createNameError;
     const now = new Date('2026-03-01T00:00:00Z');
     const row: VillageName = {
       id: this.newId(),
@@ -165,6 +169,7 @@ class FakeRelationsStore implements VillageRepository, VillageWriteRepository {
 
   async updateNameIfVersion(id: string, expectedVersion: number, changes: VillageNameChanges, updatedById: string): Promise<number> {
     this.beforeNameUpdate?.();
+    if (this.updateNameError) throw this.updateNameError;
     const row = this.names.get(id);
     if (!row || row.deletedAt || row.version !== expectedVersion) return 0;
 
@@ -302,6 +307,49 @@ describe('VillageRelationsService names', () => {
 
     await service.removeName(villageA, first.id, reviewer);
     await expect(service.addName(villageA, bayta, editor)).resolves.toMatchObject({ name: 'Bayta' });
+  });
+
+  describe('the partial unique index on village_names (race between two requests)', () => {
+    const p2002 = (target: unknown) =>
+      new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+        code: 'P2002',
+        clientVersion: 'test',
+        meta: { modelName: 'VillageName', target },
+      });
+
+    it('turns the violation into the same 409 on create, however Prisma names the target', async () => {
+      for (const target of [
+        'village_names_village_language_name_active_key',
+        ['village_id', 'language', 'lower(name::text)'],
+      ]) {
+        store.createNameError = p2002(target);
+        await expect(service.addName(villageA, bayta, editor)).rejects.toMatchObject({
+          statusCode: 409,
+          code: 'VILLAGE_NAME_EXISTS',
+          details: [{ field: 'name', message: 'Name already exists for this village and language' }],
+        });
+      }
+      expect(store.names.size).toBe(0);
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('turns the violation into the same 409 on update', async () => {
+      const created = await service.addName(villageA, bayta, editor);
+      audit.entries.length = 0;
+
+      store.updateNameError = p2002('village_names_village_language_name_active_key');
+      await expect(service.updateName(villageA, created.id, { version: 1, name: 'Other' }, editor)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'VILLAGE_NAME_EXISTS',
+      });
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('does not hide a unique violation on some other constraint', async () => {
+      const other = p2002(['some_other_column']);
+      store.createNameError = other;
+      await expect(service.addName(villageA, bayta, editor)).rejects.toBe(other);
+    });
   });
 
   it('updates with the right version, bumps it, resets to PENDING and audits UPDATE', async () => {
@@ -692,5 +740,118 @@ describe('VillageRelationsService nearby places', () => {
     await expect(service.removeNearby(villageA, missingId, reviewer)).rejects.toBeInstanceOf(NotFoundError);
     expect(store.nearby.has(created.id)).toBe(true);
     expect(audit.entries).toHaveLength(1);
+  });
+});
+
+describe('VillageRelationsService: verify and reject an alternate name', () => {
+  const input = { name: 'Bayta', language: 'en' as const, nameType: VillageNameType.TRANSLITERATION };
+
+  const decisions = [
+    { what: 'verify', call: () => service.verifyName.bind(service), status: VerificationStatus.VERIFIED, action: AuditAction.VERIFY },
+    { what: 'reject', call: () => service.rejectName.bind(service), status: VerificationStatus.REJECTED, action: AuditAction.REJECT },
+  ];
+
+  describe.each(decisions)('$what', ({ call, status, action }) => {
+    it.each([
+      ['a REVIEWER', reviewer],
+      ['an ADMIN', admin],
+    ])('%s decides: new status, version + 1, one audit row with before and after', async (_who, actor) => {
+      const created = await service.addName(villageA, input, editor);
+      audit.entries.length = 0;
+
+      const result = await call()(villageA, created.id, 1, actor);
+
+      expect(result).toMatchObject({ id: created.id, verificationStatus: status, version: 2 });
+      expect(result).not.toHaveProperty('createdById');
+      expect(store.names.get(created.id)).toMatchObject({ verificationStatus: status, version: 2, updatedById: actor.userId });
+      expect(audit.entries).toHaveLength(1);
+      expect(audit.entries[0]).toMatchObject({
+        entityType: 'village_name',
+        entityId: created.id,
+        action,
+        actorId: actor.userId,
+        before: expect.objectContaining({ verificationStatus: VerificationStatus.PENDING, version: 1 }),
+        after: expect.objectContaining({ verificationStatus: status, version: 2 }),
+      });
+    });
+
+    it('runs in one transaction and takes the village lock inside it', async () => {
+      const created = await service.addName(villageA, input, editor);
+      store.transactions = 0;
+      store.existsCalls.length = 0;
+
+      await call()(villageA, created.id, 1, reviewer);
+
+      expect(store.transactions).toBe(1);
+      expect(store.existsCalls).toEqual([{ id: villageA, client: fakeTx }]);
+    });
+
+    it('a stale version is 409 VERSION_CONFLICT with the current version; nothing is written', async () => {
+      const created = await service.addName(villageA, input, editor);
+      audit.entries.length = 0;
+
+      await expect(call()(villageA, created.id, 5, reviewer)).rejects.toMatchObject({
+        statusCode: 409,
+        code: 'VERSION_CONFLICT',
+      });
+      expect(store.names.get(created.id)).toMatchObject({ verificationStatus: VerificationStatus.PENDING, version: 1 });
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('a deleted village, an unknown name, a deleted name and a name of another village are all 404, with no audit', async () => {
+      const created = await service.addName(villageA, input, editor);
+      const other = await service.addName(villageB, { ...input, name: 'Other' }, editor);
+      const gone = await service.addName(villageA, { ...input, name: 'Gone' }, editor);
+      await service.removeName(villageA, gone.id, admin);
+      audit.entries.length = 0;
+
+      await expect(call()(deletedVillage, created.id, 1, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(call()(missingId, created.id, 1, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(call()(villageA, missingId, 1, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(call()(villageA, gone.id, 1, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+      await expect(call()(villageA, other.id, 1, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+      expect(audit.entries).toEqual([]);
+    });
+
+    it('404 comes before 409: a stale version on a deleted name is still 404', async () => {
+      const created = await service.addName(villageA, input, editor);
+      await service.removeName(villageA, created.id, admin);
+
+      await expect(call()(villageA, created.id, 99, reviewer)).rejects.toBeInstanceOf(NotFoundError);
+    });
+
+    it('a change made by someone else after the read is 409, not a lost update, and writes no audit row', async () => {
+      const created = await service.addName(villageA, input, editor);
+      store.beforeNameUpdate = () => {
+        const row = store.names.get(created.id);
+        if (row) row.version += 1;
+      };
+      audit.entries.length = 0;
+
+      await expect(call()(villageA, created.id, 1, reviewer)).rejects.toMatchObject({ statusCode: 409, code: 'VERSION_CONFLICT' });
+      expect(audit.entries).toEqual([]);
+    });
+  });
+
+  it('the same decision again is not a no-op, exactly like a village: it needs the new version, bumps it and is audited again', async () => {
+    const created = await service.addName(villageA, input, editor);
+    await service.verifyName(villageA, created.id, 1, reviewer);
+
+    await expect(service.verifyName(villageA, created.id, 1, reviewer)).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
+    await expect(service.verifyName(villageA, created.id, 2, reviewer)).resolves.toMatchObject({
+      verificationStatus: VerificationStatus.VERIFIED,
+      version: 3,
+    });
+    expect(audit.entries.filter((entry) => entry.action === AuditAction.VERIFY)).toHaveLength(2);
+  });
+
+  it('a decision can be changed: a verified name can be rejected', async () => {
+    const created = await service.addName(villageA, input, editor);
+
+    await service.verifyName(villageA, created.id, 1, reviewer);
+    await expect(service.rejectName(villageA, created.id, 2, admin)).resolves.toMatchObject({
+      verificationStatus: VerificationStatus.REJECTED,
+      version: 3,
+    });
   });
 });

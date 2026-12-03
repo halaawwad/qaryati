@@ -1,5 +1,8 @@
 import { HeritageCategory, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
+import { parsePagination } from '../../shared/pagination.js';
+
+const MAX_HERITAGE_OFFSET = 2_147_483_647;
 
 export const HERITAGE_SORT_FIELDS = ['name', 'createdAt', 'updatedAt'] as const;
 
@@ -31,7 +34,13 @@ export const listHeritageQuerySchema = z.object({
   verificationStatus: z.enum(VerificationStatus).optional(),
   sort: z.enum(HERITAGE_SORT_FIELDS).optional(),
   order: z.enum(['asc', 'desc']).optional(),
-});
+}).refine(
+  query => {
+    const { skip } = parsePagination(query);
+    return Number.isSafeInteger(skip) && skip <= MAX_HERITAGE_OFFSET;
+  },
+  { path: ['page'], message: `Pagination offset must not exceed ${MAX_HERITAGE_OFFSET}` },
+);
 
 export type VillageHeritageParams = z.infer<typeof villageHeritageParamsSchema>;
 export type HeritageParams = z.infer<typeof heritageParamsSchema>;
