@@ -1,6 +1,6 @@
 # Isolated integration testing
 
-Run `npm run test:integration:isolated` (PowerShell: `npm.cmd run test:integration:isolated`). Requires Node.js 22, installed locked dependencies, a generated Prisma client and Docker with Linux containers. The runner does not install dependencies, load `.env`, seed data or use Compose. Existing nine standalone `scripts/test-*-integration.mjs` runners remain available unchanged; centralized execution is the complete mandatory gate.
+Run `npm run test:integration:isolated` (PowerShell: `npm.cmd run test:integration:isolated`). Requires Node.js 22, installed locked dependencies, a generated Prisma client and Docker with Linux containers. The runner does not install dependencies, load `.env`, seed data or use Compose. Existing nine standalone `scripts/test-*-integration.mjs` runners retain their commands and suite selections; centralized execution is the complete mandatory gate.
 
 The low-level `npm run test:integration` command remains available for an already provisioned disposable target. It is **not** an all-suite provisioning command: the suites deliberately have incompatible safety requirements.
 
@@ -8,7 +8,7 @@ The low-level `npm run test:integration` command remains available for an alread
 
 One additional Ubuntu integration job runs all suites sequentially, with a 30-minute job limit. Existing checks, audit and migration jobs and `contents: read` permissions remain intact. Node 22, PostgreSQL 16, Redis 7 and the locked Prisma version are preserved.
 
-A single job avoids repeating dependency installation and avoids contention among suites that require host port 55433. Each file receives a new PostgreSQL and Redis pair and a separate Vitest process, so fixtures, triggers, mocks and cache keys cannot leak across files. The shared runner reuses the existing eight target validators and their database/Redis marker contracts; it adds provisioning for the 13 suites that previously had no dedicated runner. It provides consistent cleanup, diagnostics and execution checks across all 22 files rather than changing nine independent lifecycle implementations.
+A single job avoids repeating dependency installation and avoids contention among suites that require host port 55433. Each file receives a new PostgreSQL and Redis pair and a separate Vitest process, so fixtures, triggers, mocks and cache keys cannot leak across files. The shared runner reuses the existing eight target validators and their database/Redis marker contracts; it adds provisioning for the 13 suites that previously had no dedicated runner. It provides consistent cleanup, diagnostics and execution checks across all 22 files with shared subprocess management also used by the standalone runners.
 
 ## Inventory and guards
 
@@ -61,7 +61,7 @@ Each readiness loop has a 45-second deadline, three-second individual probes and
 
 `scripts/integration-manifest.mjs` maps every discovered `.integration.ts` file to a target. Added, removed, duplicate or unmapped files fail inventory validation, including nested files. The runner accepts no test filters. Vitest disallows `.only` and empty runs.
 
-Each suite writes JSON to a unique OS-temporary report directory. Success requires a zero subprocess exit status, the exact expected suite, a successful suite result, a positive assertion count, every assertion passed, and matching total/pass counts with zero failures/pending/todo. There are no intentionally skipped tests. A missing report, skipped test, hook failure or premature run termination fails CI. Reports are deleted afterward; no raw reports, environment dumps or secrets are uploaded. Logs contain per-suite executed/passed/failed/skipped counts and sanitized failure output.
+Each suite writes JSON to a unique OS-temporary report directory. Success requires a zero subprocess exit status, the exact expected suite, a successful suite result, a positive assertion count, every assertion passed, and matching total/pass counts with zero failures/pending/todo. There are no intentionally skipped tests. A missing report, skipped test, hook failure or premature run termination fails CI. After a nonzero exit, timeout or interruption, the central runner still inspects any available report. It prints the original process failure, suite/test names, assertion messages and stacks before container cleanup. Missing, malformed, oversized (over 10 MiB) or incomplete reports produce fallback diagnostics without replacing the original failure. Report parsing can never convert a subprocess failure into success. Output reserves 20,000 characters for the original failure and 80,000 for report details; generated credentials and marker tokens, connection URLs and common credential assignments are redacted before truncation. Console output captured by CI remains available after cleanup, including if cleanup itself fails. Reports are deleted afterward; no raw reports, environment dumps or secrets are uploaded. Logs contain per-suite executed/passed/failed/skipped counts and sanitized failure output.
 
 `tests/integration-runner.test.ts` covers unmapped/missing files, synthetic failed/skipped/empty/incorrect reports, count disagreement, ownership, persistence and network bindings. It also executes subprocess fixtures for successful and nonzero exits, spawn errors, pre-aborted commands, timeouts and interruption, checking that both child and descendant terminate. This tests failure detection without changing real suites or relaxing guards.
 
@@ -73,6 +73,18 @@ Troubleshooting:
 - **Missing/skipped suite:** add the correct manifest mapping or fix the skipped setup; do not introduce skip allowlists or `continue-on-error`.
 - **Test failure:** the runner prints the suite and redacted Vitest output, cleans its containers and exits nonzero. Later suites are not run after a failure.
 - **Cleanup:** treat failure as a failed run; use the exact reported resource identity and label for investigation.
+
+## Standalone reproduction and limits
+
+For a single module, run `node scripts/test-landmarks-integration.mjs` (or another standalone file from the inventory). Prefer `npm.cmd run test:integration:isolated` for the complete release gate. Do not supply a development database URL or bypass target guards. Coverage retains its existing `QARYATI_DOCKER` executable override.
+
+All nine standalone runners now reuse `integration-process.mjs` through `integration-standalone.mjs`. Timeouts and SIGINT/SIGTERM remain failures even if the child later reports exit zero. Cancellation terminates the owned process tree using the same Windows/POSIX strategy described above. Signal handlers are removed in final cleanup. Once interruption is recorded, further test work is refused, but bounded ownership-checked cleanup commands are permitted. Cleanup errors set a nonzero exit status.
+
+The standalone readiness checks require final-server TCP readiness, authenticated SQL, matching database/user, an empty public schema and Redis PONG. Each service has a 45-second readiness deadline, with three-second probes and retry polling rather than a fixed startup sleep. Authenticated SQL is bounded to 15 seconds. Ordinary standalone commands have 120-second bounds (Geo Docker commands: 60 seconds), migrations 120 seconds (Geo: 60 seconds), and tests 180 seconds. Coverage retains its additional host-loopback Prisma identity check in a subprocess bounded to 15 seconds, plus its existing public-object and marker guards.
+
+Standalone migrations also use private temporary copies of the unchanged Prisma inputs to avoid automatic application `.env` discovery. Only OS launch variables are inherited. Geo retains its mocked suite and disposable database identity, adds per-run ownership labels and generated credentials, uses tmpfs and the invalid provider endpoint, and registers containers before creation so interrupted starts can be cleaned up safely. Existing per-module guards and suite selections remain unchanged. Standalone success output is buffered and redacted when the command finishes; failure output is bounded by the shared process utility. The strict JSON inventory/count gate remains a central-runner feature.
+
+Capture console output outside the repository when reproducing a failure, for example in PowerShell: `node scripts/test-landmarks-integration.mjs *> "$env:TEMP\qaryati-landmarks.log"`; inspect `$LASTEXITCODE` afterward. Reports are intentionally ephemeral. Redaction is defense in depth, not a general-purpose secret detector; trusted test fixtures must not print unknown sensitive data. The process-group, orphan-process and forced-termination limitations above apply to standalone execution too.
 
 ## Release verification
 

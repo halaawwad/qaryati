@@ -1,11 +1,12 @@
+import { runReportedSuite, redactDiagnostics } from './integration-diagnostics.mjs';
 import { runProcess } from './integration-process.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { checkInventory, checkReport, suites, verifyContainer } from './integration-manifest.mjs';
+import { checkInventory, suites, verifyContainer } from './integration-manifest.mjs';
 import { provisionCoverage } from './coverage-integration-provisioning.mjs';
 
 const cwd = fileURLToPath(new URL('../', import.meta.url));
@@ -22,10 +23,7 @@ process.on('SIGINT', interrupt);
 process.on('SIGTERM', interrupt);
 const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
   /^(path|systemroot|windir|temp|tmp|home|userprofile|appdata|localappdata|comspec)$/i.test(key)));
-function redact(text) {
-  for (const secret of secrets) text = text.replaceAll(secret, '[redacted]');
-  return text.replace(/(?:postgres(?:ql)?|redis):\/\/[^\s"']+/g, '[connection URL redacted]');
-}
+function redact(text) { return redactDiagnostics(text, [runToken, ...secrets]); }
 async function run(command, args, { env = cleanEnv, timeout = 60000, workdir = cwd } = {}) {
   const controller = new AbortController();
   active = controller;
@@ -76,7 +74,7 @@ async function executeSuite(suite, index) {
   const token = randomBytes(12).toString('hex');
   const password = randomBytes(24).toString('hex');
   const secret = randomBytes(48).toString('hex');
-  secrets.add(password); secrets.add(secret);
+  secrets.add(password); secrets.add(secret); secrets.add(token);
   const legacy = suite.target === 'legacy', geo = suite.target === 'geo';
   const database = legacy ? 'qaryati_local' : geo ? 'qaryati_geo_disposable' : `${suite.target}_it_${token}`;
   const username = geo ? 'geo_test' : database;
@@ -99,6 +97,7 @@ async function executeSuite(suite, index) {
   if (await sql("SELECT current_database() || ':' || current_user") !== `${database}:${username}`) throw new Error('Database identity mismatch');
   if (await sql("SELECT count(*) FROM information_schema.tables WHERE table_schema='public'") !== '0') throw new Error('Disposable database is not empty');
   const marker = randomUUID();
+  secrets.add(marker);
   const env = { ...cleanEnv, DATABASE_URL: `postgresql://${username}:${password}@127.0.0.1:${dbPort}/${database}`,
     REDIS_URL: `redis://127.0.0.1:${cachePort}/0`, NODE_ENV: 'production', LOG_LEVEL: 'silent',
     JWT_ACCESS_SECRET: secret, RATE_LIMIT_ENABLED: 'true', RATE_LIMIT_MAX: '10000', TRUST_PROXY: 'false',
@@ -140,9 +139,10 @@ async function executeSuite(suite, index) {
     '--schema', join(reports, 'schema.prisma')], { env, timeout: 120000, workdir: reports });
   if (interrupted) throw new Error('Interrupted');
   const reportPath = join(reports, `${index}.json`);
-  await run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.integration.config.ts',
-    `tests/integration/${suite.file}`, '--reporter=json', `--outputFile=${reportPath}`], { env, timeout: 240000 });
-  return checkReport(JSON.parse(readFileSync(reportPath, 'utf8')), suite.file, cwd);
+  return runReportedSuite({ reportPath, file: suite.file, root: cwd, redact,
+    execute: () => run(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', '--config', 'vitest.integration.config.ts',
+      `tests/integration/${suite.file}`, '--reporter=json', `--outputFile=${reportPath}`], { env, timeout: 240000 }),
+  });
 }
 
 try {
@@ -159,6 +159,10 @@ try {
       const result = await executeSuite(suite, index);
       results.push(result);
       console.log(JSON.stringify(result));
+    } catch (error) {
+      // Publish before cleanup: even a cleanup failure must not hide suite diagnostics.
+      console.error(redact(error.message));
+      throw error;
     } finally { await cleanup(); }
   }
   if (interrupted || results.length !== suites.length) throw new Error('Incomplete integration run');
