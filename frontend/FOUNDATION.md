@@ -96,3 +96,16 @@ Tests use mocked HTTP and DOM adapters, including actual page callbacks. No brow
 - No credential logging, unexpected destinations or mutation retries in the network panel.
 
 Do not perform authenticated mutation checks against the persistent development database as part of this phase's verification. No geo requests, seeds, migrations or Docker changes are required.
+
+
+## Phase 3 public data
+
+Homepage totals count active records across review statuses; the verified-village count uses the backend verificationStatus filter. Each panel has independent loading/error/retry state. No dataset counts or year ranges are hardcoded.
+
+Village content and population lists use metadata-driven, replace-in-place pages of 20 records (one request per page action). The hash retains tab/contentPage/populationPage and existing query parameters. Population uses includeAll=true so competing non-preferred records remain accessible. IDs are deduplicated within each displayed page; the backend's offset pagination is not a snapshot, so concurrent dataset edits can shift records between pages. No unbounded prefetch occurs.
+
+Names are embedded in village details. Nearby relationships, radius results, growth and statistics are unpaginated backend contracts; all returned entries are displayed. Missing coordinates do not hide recorded nearby relationships. Statistics count all active statuses.
+
+Growth uses the backend preferred series and rounded change values, with year-proportional chart spacing and a table alternative. Preferred does not mean verified. The growth response lacks review status; the separate population table displays it. Source IDs are shown when responses do not embed source titles; no publisher is inferred. Name-source titles are displayed where supplied. Full source-detail browsing is deferred. Stock images are explicitly illustrative and have local accessible failure placeholders.
+
+Phase 3 tests are Node tests with mocked HTTP/DOM adapters, not browser rendering tests. Browser acceptance should check keyboard tabs, table scrolling at mobile widths, slow/offline panel retries, page 6+ with sufficient records, URL restoration, zero/empty/error distinctions, blocked images and unchanged public navigation. Do not use persistent authenticated mutations for these checks.

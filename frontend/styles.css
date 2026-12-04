@@ -159,6 +159,8 @@ h3 { font-size: 1.35rem; }
 .vhero h1 { color: #fff; margin: 0; }
 .vhero__en { font-size: 1.2rem; opacity: .9; direction: ltr; display: inline-block; }
 .layout { display: grid; grid-template-columns: 1fr 340px; gap: 28px; align-items: start; }
+/* Let wide tables scroll inside their panels instead of widening the grid. */
+.layout > * { min-width: 0; }
 .panel { background: var(--paper); border-radius: var(--radius); padding: 22px 24px; box-shadow: var(--shadow); margin-bottom: 22px; }
 .panel h2 { font-size: 1.6rem; display: flex; align-items: center; gap: 10px; }
 .panel h2::before { content: ""; width: 10px; height: 10px; transform: rotate(45deg); background: var(--terra); flex: none; }
@@ -220,3 +222,11 @@ h3 { font-size: 1.35rem; }
   .hero { min-height: 70vh; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Public data: preserve the existing palette and RTL layout. */
+.table-scroll { overflow-x: auto; }
+.table-scroll table { width: 100%; border-collapse: collapse; }
+.table-scroll th, .table-scroll td { padding: .6rem; text-align: start; border-bottom: 1px solid #d6c9ad; }
+:focus-visible { outline: 3px solid #b4532a; outline-offset: 3px; }
+.image-fallback { display: grid; place-items: center; background: #e7dec8; color: #3d4a22; min-height: 140px; }
+.vhero > .image-fallback { position: absolute; inset: 0; }

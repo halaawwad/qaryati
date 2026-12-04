@@ -24,15 +24,15 @@ export const LABELS = {
   CROP: 'محصول', LIVESTOCK: 'ثروة حيوانية', INDUSTRY: 'صناعة', TRADE: 'تجارة',
   SCHOOL: 'مدرسة', CLINIC: 'عيادة', LIBRARY: 'مكتبة', COMMUNITY_CENTER: 'مركز مجتمعي', PARK: 'حديقة', SPORTS: 'رياضة',
 };
-export const L = (v) => LABELS[v] || v || '—';
+export const L = (v) => LABELS[v] ?? v ?? '—';
 export const MODULES = [
   { key: 'landmarks', title: 'المعالم', name: (x) => x.nameAr || x.nameEn, type: (x) => x.landmarkType },
   { key: 'heritage', title: 'التراث', name: (x) => x.name, type: (x) => x.category },
-  { key: 'economy', title: 'الاقتصاد والزراعة', name: (x) => x.name, type: (x) => x.category, extra: (x) => (x.isMajor ? 'نشاط رئيسي' : '') + (x.asOfYear ? ` · ${x.asOfYear}` : '') },
-  { key: 'facilities', title: 'المرافق', name: (x) => x.name, type: (x) => x.facilityType, extra: (x) => (x.asOfYear ? String(x.asOfYear) : '') },
-  { key: 'events', title: 'أحداث تاريخية', name: (x) => x.title, type: (x) => x.category, extra: (x) => (x.eventYear ? `${x.isApproximate ? 'حوالي ' : ''}${x.eventYear}` : '') },
+  { key: 'economy', title: 'الاقتصاد والزراعة', name: (x) => x.name, type: (x) => x.category, extra: (x) => (x.isMajor ? 'نشاط رئيسي' : '') + (x.asOfYear != null ? ` · ${x.asOfYear}` : '') },
+  { key: 'facilities', title: 'المرافق', name: (x) => x.name, type: (x) => x.facilityType, extra: (x) => (x.asOfYear != null ? String(x.asOfYear) : '') },
+  { key: 'events', title: 'أحداث تاريخية', name: (x) => x.title, type: (x) => x.category, extra: (x) => (x.eventYear != null ? `${x.isApproximate ? 'حوالي ' : ''}${x.eventYear}` : '') },
 ];
 
 
-export const img = (p, w, cls = '') => `<img class="${esc(cls)}" src="${IMG(p.id, w)}" alt="${esc(p.alt)}" loading="lazy">`;
+export const img = (p, w, cls = '') => `<img data-illustrative class="${esc(cls)}" src="${IMG(p.id, w)}" alt="صورة توضيحية عامة: ${esc(p.alt)}" loading="lazy">`;
 export const statusBadge = s => `<span class="badge badge--${esc(s)}">${esc(L(s))}</span>`;

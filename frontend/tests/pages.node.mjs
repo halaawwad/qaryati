@@ -32,7 +32,7 @@ const village=slug=>({id:slug,slug,nameAr:slug,verificationStatus:'PENDING',name
 function auxiliary(path) {
   if(path.endsWith('/population-growth'))return {data:{records:[],summary:null}};
   if(path.endsWith('/statistics'))return {data:{landmarks:{total:0,byType:[]},facilities:{total:0,byType:[]}}};
-  return {data:[]};
+  return {data:[],meta:{page:1,limit:20,total:0,totalPages:0,hasNextPage:false,hasPrevPage:false}};
 }
 const session={user:()=>null};
 
@@ -61,8 +61,8 @@ test('actual tab callbacks ignore stale successful content',async()=>{
   }});
   await pages.village('beita');
   const pending=r.node('tabs').fire('click',{target:{dataset:{tab:'heritage'}}});
-  next.resolve({data:[{id:'new',name:'new heritage',category:'CRAFT',verificationStatus:'PENDING'}]});await pending;
-  old.resolve({data:[{id:'old',nameAr:'old landmark',landmarkType:'OTHER',verificationStatus:'PENDING'}]});await flush();
+  next.resolve({meta:{page:1,totalPages:1,total:1},data:[{id:'new',name:'new heritage',category:'CRAFT',verificationStatus:'PENDING'}]});await pending;
+  old.resolve({meta:{page:1,totalPages:1,total:1},data:[{id:'old',nameAr:'old landmark',landmarkType:'OTHER',verificationStatus:'PENDING'}]});await flush();
   assert.ok(r.node('tabBody').innerHTML.includes('new heritage'));assert.ok(!r.node('tabBody').innerHTML.includes('old landmark'));scope.dispose();
 });
 test('actual directory callbacks cannot replace newer search view',async()=>{
@@ -173,4 +173,138 @@ for(const replacement of ['none','login','failed-login'])test(`actual logout nav
     if(replacement==='none'){assert.equal(globalThis.location.hash,'#/');assert.ok(elements.toast.textContent.includes('تم تسجيل الخروج'));}
     else {assert.equal(globalThis.location.hash,'#/about');assert.equal(elements.toast.textContent,'');}
   } finally {auth.dispose();globalThis.document=previousDocument;globalThis.location=previousLocation;}
+});
+
+
+test('home renders zero, total and verified labels independently of failed sources', async () => {
+  const r=root(),scope=createScope(); let fail=true;
+  const pages=createPages({root:r,scope,session,request:async path=>{
+    if(path.startsWith('/sources')) { if(fail) throw Error('source unavailable'); return {meta:{total:3}}; }
+    if(path==='/governorates') return {data:[]};
+    return {data:[],meta:{total:path.includes('VERIFIED')?0:150}};
+  }});
+  await pages.home();
+  assert.match(r.innerHTML,/قرية مسجّلة/);assert.match(r.innerHTML,/مصدر مسجّل/);assert.doesNotMatch(r.innerHTML,/2017–2026|مصدر معتمد/);
+  assert.equal(r.node('verifiedCount').innerHTML,Number(0).toLocaleString('ar-PS'));
+  assert.equal(r.node('villageCount').innerHTML,Number(150).toLocaleString('ar-PS'));
+  assert.match(r.node('sourceCount').innerHTML,/source unavailable/);
+  fail=false;r.node('sourceCount').onclick({target:{closest:()=>({})}});await flush();
+  assert.equal(r.node('sourceCount').innerHTML,Number(3).toLocaleString('ar-PS'));scope.dispose();
+});
+
+test('actual village page exposes later pages for each content module and all population values', async () => {
+  const r=root(),scope=createScope(),paths=[];
+  await createPages({root:r,scope,session,request:async path=>{
+    paths.push(path);
+    if(path==='/villages/beita')return {data:village('beita')};
+    if(path.includes('?') && !path.includes('/nearby')) {
+      const page=Number(new URL(path,'http://test').searchParams.get('page'));
+      return {data:[{id:'item-'+page,name:'row-'+page,title:'row-'+page,nameAr:'row-'+page,sourceId:'source-1',referenceYear:2020,population:0}],meta:{page,limit:20,total:121,totalPages:7,hasNextPage:page<7,hasPrevPage:page>1}};
+    }
+    return auxiliary(path);
+  }}).village('beita');await flush();
+  for(const key of ['landmarks','heritage','economy','facilities','events']) {
+    await r.node('tabs').fire('click',{target:{dataset:{tab:key}}});
+    for(let page=2;page<=7;page++) {r.node('tabBody').onclick({target:{closest:()=>({dataset:{step:'1'},disabled:false})}});await flush();}
+    assert.match(r.node('tabBody').innerHTML,/row-7/);
+    assert.ok(paths.some(path=>path.includes('/'+key+'?page=7&limit=20')));
+  }
+  for(let page=2;page<=7;page++){r.node('populationRecords').onclick({target:{closest:()=>({dataset:{step:'1'},disabled:false})}});await flush();}
+  assert.ok(paths.some(path=>path.includes('population-records?includeAll=true&sort=referenceYear&order=asc&page=7&limit=20')));
+  assert.match(r.innerHTML,/role="tablist"/);assert.match(r.innerHTML,/role="tabpanel"/);
+  assert.match(r.node('populationRecords').innerHTML,/<caption>/);scope.dispose();
+});
+
+test('growth failure is visible independently of population records and supports retry',async()=>{
+  const r=root(),scope=createScope();let attempts=0;
+  await createPages({root:r,scope,session,request:async path=>{
+    if(path==='/villages/beita')return {data:village('beita')};
+    if(path.endsWith('/population-growth')) {attempts++;throw Error('growth unavailable');}
+    return auxiliary(path);
+  }}).village('beita');await flush();
+  assert.match(r.node('growth').innerHTML,/growth unavailable/);
+  assert.match(r.node('populationRecords').innerHTML,/لا توجد سجلات/);
+  r.node('growth').onclick({target:{closest:()=>({})}});await flush();assert.equal(attempts,2);scope.dispose();
+});
+
+test('keyboard tabs activate endpoints and expose selection without stale rendering',async()=>{
+  const r=root(),scope=createScope(),paths=[];
+  const buttons=['landmarks','heritage','economy','facilities','events'].map(key=>{const b=new Element();b.dataset.tab=key;return b;});
+  r.querySelectorAll=selector=>selector==='#tabs button'?buttons:[];
+  await createPages({root:r,scope,session,request:async path=>{paths.push(path);return path==='/villages/beita'?{data:village('beita')}:auxiliary(path);}}).village('beita');
+  r.node('tabs').fire('keydown',{key:'End'});await flush();
+  assert.equal(buttons[4].attrs.get('aria-selected'),'true');assert.equal(buttons[0].attrs.get('tabindex'),'-1');
+  assert.equal(r.node('tabBody').attrs.get('aria-labelledby'),'tab-events');assert.ok(paths.some(p=>p.includes('/events?')));scope.dispose();
+});
+
+test('names and recorded nearby are complete without coordinates; statistics errors remain visible',async()=>{
+  const r=root(),scope=createScope(),paths=[];
+  await createPages({root:r,scope,session,request:async path=>{
+    paths.push(path);
+    if(path==='/villages/beita')return {data:{...village('beita'),names:Array.from({length:105},(_,i)=>({name:'name-'+i,periodFrom:0,source:{title:'Document'}}))}};
+    if(path.endsWith('/statistics'))throw Error('statistics unavailable');
+    if(path.endsWith('/nearby'))return {data:Array.from({length:12},(_,i)=>({placeName:'place-'+i,relation:'NEAR',distanceKm:0}))};
+    return auxiliary(path);
+  }}).village('beita');await flush();
+  assert.match(r.node('names').innerHTML,/name-104/);assert.match(r.node('names').innerHTML,/Document/);assert.match(r.node('names').innerHTML,/0–/);
+  assert.match(r.node('nearby').innerHTML,/place-11/);assert.match(r.node('statsBody').innerHTML,/statistics unavailable/);assert.match(r.node('statsBody').innerHTML,/data-retry/);
+  assert.ok(!paths.some(p=>p.includes('radiusKm')));scope.dispose();
+});
+
+test('village URL restoration keeps tab and population pages plus unrelated query state',async()=>{
+  const oldLocation=globalThis.location,oldHistory=globalThis.history;
+  globalThis.location={hash:'#/village/beita?tab=events&contentPage=6&populationPage=7&keep=yes'};
+  globalThis.history={replaceState(_state,_title,hash){globalThis.location.hash=hash;}};
+  const r=root(),scope=createScope(),paths=[];
+  try {
+    await createPages({root:r,scope,session,request:async path=>{
+      paths.push(path);if(path==='/villages/beita')return {data:village('beita')};
+      if(path.includes('page=')){const page=Number(new URL(path,'http://test').searchParams.get('page'));return {data:[],meta:{page,totalPages:8,total:160,hasPrevPage:true,hasNextPage:true}};}
+      return auxiliary(path);
+    }}).village('beita');await flush();
+    assert.ok(paths.some(p=>p.includes('/events?page=6&limit=20')));
+    assert.ok(paths.some(p=>p.includes('population-records?')&&p.includes('page=7')));
+    const params=new URLSearchParams(location.hash.split('?')[1]);assert.equal(params.get('keep'),'yes');assert.equal(params.get('populationPage'),'7');assert.equal(params.get('contentPage'),'6');
+  } finally {scope.dispose();globalThis.location=oldLocation;globalThis.history=oldHistory;}
+});
+
+
+for (const outcome of ['failure','cancel']) test('stale village detail cannot replace newer content: '+outcome,async()=>{
+  const r=root(),scope=createScope(),gate=deferred();
+  const pending=createPages({root:r,scope,session,request:async()=>{await gate.promise;throw outcome==='cancel'?Object.assign(Error('cancelled'),{name:'AbortError'}):Error('late failure');}}).village('old');
+  scope.dispose();r.innerHTML='new route';gate.resolve();await pending;
+  assert.equal(r.innerHTML,'new route');
+});
+
+test('cancelled village detail does not render an error or retry while scope is active',async()=>{
+  const r=root(),scope=createScope(),gate=deferred();
+  const pending=createPages({root:r,scope,session,request:async()=>{await gate.promise;throw Object.assign(Error('cancelled'),{name:'AbortError'});}}).village('old');
+  r.innerHTML='newer content';gate.resolve();await pending;
+  assert.equal(r.innerHTML,'newer content');assert.equal(r.node('retryVillage').onclick,undefined);scope.dispose();
+});
+
+test('village retry and overlapping detail attempts respect lifecycle and latest request',async()=>{
+  const r=root(),scope=createScope(),gate=deferred();let calls=0;
+  const pages=createPages({root:r,scope,session,request:async path=>{
+    if(path==='/villages/old'){calls++;if(calls===1)throw Error('retryable');await gate.promise;throw Error('late retry failure');}
+    return path==='/villages/new'?{data:village('new')}:auxiliary(path);
+  }});
+  await pages.village('old');const retry=r.node('retryVillage').onclick;const pending=retry();
+  await pages.village('new');await flush();const html=r.innerHTML;
+  gate.resolve();await pending;assert.equal(r.innerHTML,html);
+  await retry();assert.equal(calls,2);
+  scope.dispose();r.innerHTML='another route';await pages.village('old');assert.equal(r.innerHTML,'another route');assert.equal(calls,2);
+});
+
+test('recorded nearby DTO renders linked villages, named places and null versus zero distance',async()=>{
+  const r=root(),scope=createScope();
+  await createPages({root:r,scope,session,request:async path=>{
+    if(path==='/villages/beita')return {data:village('beita')};
+    if(path.endsWith('/nearby'))return {data:[
+      {placeName:'Stored name',placeType:'VILLAGE',relation:'NEARBY',distanceKm:0,village:{id:'linked-id',slug:'linked-village',nameAr:'Linked village',nameEn:null}},
+      {placeName:'Named <place>',placeType:'CITY',relation:'NEARBY',distanceKm:null,village:null}
+    ]};return auxiliary(path);
+  }}).village('beita');await flush();const html=r.node('nearby').innerHTML;
+  assert.ok(html.includes('href="#/village/linked-village">Linked village'));assert.match(html,/Named &lt;place&gt;/);
+  assert.ok(html.includes(Number(0).toLocaleString('ar-PS')+' كم'));assert.match(html,/المسافة غير متاحة/);assert.doesNotMatch(html,/— كم|undefined|null/);assert.equal((html.match(/<a /g)||[]).length,1);scope.dispose();
 });
