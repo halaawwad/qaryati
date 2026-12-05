@@ -1,3 +1,4 @@
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Router } from 'express';
 import { validate } from '../../shared/middlewares/validate.js';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
@@ -17,11 +18,12 @@ heritageRouter.delete('/:id', authenticate, requireRole('ADMIN'),
 
 villageHeritageRouter.get(
   '/',
+  authenticateOptional,
   validate({ params: villageHeritageParamsSchema, query: listHeritageQuerySchema }),
   controller.list,
 );
 
-heritageRouter.get('/:id', validate({ params: heritageParamsSchema }), controller.getById);
+heritageRouter.get('/:id', authenticateOptional, validate({ params: heritageParamsSchema }), controller.getById);
 
 heritageRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
   validate({ params: heritageParamsSchema, body: reviewHeritageSchema }), controller.verify);

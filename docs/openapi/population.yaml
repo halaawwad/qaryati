@@ -101,8 +101,14 @@ paths:
         query keys are ignored. A valid page beyond the last result returns an
         empty array. An effective pagination offset exceeding 2147483647 returns
         HTTP 400. The count and page are read from the same database snapshot.
-      security: []
+      security: [{}, { bearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
+        - name: createdByMe
+          in: query
+          required: false
+          description: "true lists only records created by the authenticated caller, applied before pagination and totals; all other filters and defaults (including population preferred/includeAll) still apply. The creator comes only from the verified token; creator ids are never accepted. Requires a valid access token of an active account, otherwise 401 (never unfiltered public results). false or omitted: unchanged behaviour."
+          schema: { type: string, enum: ["true", "false"] }
         - name: villageId
           in: path
           required: true
@@ -164,6 +170,8 @@ paths:
           schema: { type: string, enum: [ asc, desc ], default: desc }
           example: desc
       responses:
+        "401":
+          description: "createdByMe=true without a valid access token of an active account. Never returned for ordinary public reads."
         '200':
           description: Page of population records.
           content:
@@ -418,7 +426,8 @@ paths:
       summary: Get a population record
       description: Returns an active record belonging to an active village, regardless
         of source deletion or verification status.
-      security: []
+      security: [{}, { bearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
         - name: id
           in: path
@@ -757,6 +766,9 @@ components:
           updatedAt
         ]
       properties:
+        isOwn:
+          type: boolean
+          description: "Present only when the request carries a valid access token of an active account: true when that user created the record. No creator id or other user data is exposed. Guests never receive this field."
         id: { type: string, format: uuid }
         villageId: { type: string, format: uuid }
         population: { type: integer, format: int32 }

@@ -1,9 +1,11 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { PlaceRelation, PlaceType, VerificationStatus, VillageNameType } from '@prisma/client';
 import { z } from 'zod';
 
 export const VILLAGE_SORT_FIELDS = ['nameAr', 'nameEn', 'createdAt', 'elevationM', 'areaDunums'] as const;
 
 export const listVillagesQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Values above MAX_LIMIT are accepted and capped by parsePagination.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

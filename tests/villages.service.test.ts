@@ -116,6 +116,8 @@ function storedVillage(id: string, slug: string, deletedAt: Date | null = null):
         nameType: VillageNameType.ALT_SPELLING,
         periodFrom: null,
         periodTo: null,
+        verificationStatus: VerificationStatus.PENDING,
+        version: 1,
         source: null,
       },
     ],

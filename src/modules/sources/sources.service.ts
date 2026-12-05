@@ -28,10 +28,10 @@ export class SourceService {
     return this.repository.create(input, context);
   }
 
-  async list(query: ListSourcesQuery): Promise<SourceListResult> {
+  async list(query: ListSourcesQuery, createdById?: string): Promise<SourceListResult> {
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
-      filters: { sourceType: query.sourceType, verificationStatus: query.verificationStatus },
+      filters: { sourceType: query.sourceType, verificationStatus: query.verificationStatus, createdById },
       skip: pagination.skip,
       take: pagination.take,
     });

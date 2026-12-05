@@ -26,7 +26,7 @@ export type SourceDetails = Pick<Source,
 >;
 
 export interface SourceListParams {
-  filters: { sourceType?: SourceType; verificationStatus?: VerificationStatus };
+  filters: { sourceType?: SourceType; verificationStatus?: VerificationStatus; createdById?: string };
   skip: number;
   take: number;
 }
@@ -217,6 +217,7 @@ export const sourceRepository: SourceRepository = {
       deletedAt: null,
       sourceType: params.filters.sourceType,
       verificationStatus: params.filters.verificationStatus,
+      createdById: params.filters.createdById,
     } satisfies Prisma.SourceWhereInput;
 
     return prisma.$transaction(async (tx) => {

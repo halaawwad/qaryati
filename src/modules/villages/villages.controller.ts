@@ -1,4 +1,6 @@
 
+import { ownerArgs } from '../../shared/middlewares/authenticateOptional.js';
+import { oneWithOwnership, withOwnership } from '../../shared/ownership.js';
 import type { Request, RequestHandler } from 'express';
 import type {
   CreateVillageInput,
@@ -54,8 +56,9 @@ export const applyGeoEnrichment: RequestHandler = async (req, res, next) => {
 export const list: RequestHandler = async (req, res, next) => {
   try {
     // validate() has already replaced req.query with the parsed ListVillagesQuery.
-    const result = await villageService.list(req.query as ListVillagesQuery);
-    res.status(200).json({ data: result.items, meta: result.meta });
+    const query = req.query as ListVillagesQuery;
+    const result = await villageService.list(query, ...ownerArgs(req, query.createdByMe));
+    res.status(200).json({ data: await withOwnership(req.viewer, 'village', result.items), meta: result.meta });
   } catch (err) {
     next(err);
   }
@@ -66,7 +69,8 @@ export const getByIdOrSlug: RequestHandler = async (req, res, next) => {
     // validate() has already replaced req.params with the parsed VillageDetailsParams.
     const { idOrSlug } = req.params as VillageDetailsParams;
     const village = await villageService.getByIdOrSlug(idOrSlug);
-    res.status(200).json({ data: village });
+    const names = await withOwnership(req.viewer, 'villageName', village.names);
+    res.status(200).json({ data: await oneWithOwnership(req.viewer, 'village', req.viewer ? { ...village, names } : village) });
   } catch (err) {
     next(err);
   }

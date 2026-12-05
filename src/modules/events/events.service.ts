@@ -111,11 +111,12 @@ export class EventService {
     });
   }
 
-  async list(villageId: string, query: ListEventsQuery): Promise<EventListResult> {
+  async list(villageId: string, query: ListEventsQuery, createdById?: string): Promise<EventListResult> {
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
       villageId,
       filters: {
+        createdById,
         search: query.search,
         category: query.category,
         verificationStatus: query.verificationStatus,

@@ -16,6 +16,8 @@ export type FacilitiesDetails = Pick<
 export interface FacilitiesListParams {
   villageId: string;
   filters: {
+    /** Only records created by this user (from verified authentication, never from the client). */
+    createdById?: string;
     search?: string;
     facilityType?: FacilityType;
     verificationStatus?: VerificationStatus;
@@ -71,6 +73,7 @@ function buildWhere({ villageId, filters }: FacilitiesListParams): Prisma.Facili
   const where: Prisma.FacilityWhereInput = {
     ...activeFacility,
     villageId,
+    createdById: filters.createdById,
     facilityType: filters.facilityType,
     verificationStatus: filters.verificationStatus,
     asOfYear: filters.asOfYear,

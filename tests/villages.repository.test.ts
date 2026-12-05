@@ -10,7 +10,7 @@ import {
 const db = vi.hoisted(() => ({
   queryRaw: vi.fn(),
   transaction: vi.fn(),
-  village: { count: vi.fn(), findMany: vi.fn() },
+  village: { count: vi.fn(), findMany: vi.fn(), findFirst: vi.fn() },
 }));
 
 vi.mock('../src/shared/db.js', () => ({
@@ -257,5 +257,39 @@ describe('villageRepository.findNearbyPlaceRows', () => {
         { relatedVillageId: 'v1', village: { deletedAt: null } },
       ],
     });
+  });
+});
+
+describe('villageRepository.findDetails alternate names', () => {
+  it('selects and returns each name version and verificationStatus, without creator ids', async () => {
+    db.village.findFirst.mockResolvedValue({
+      id: 'v', latitude: null, longitude: null, areaDunums: null, nameOriginSource: null,
+      names: [{ id: 'n', name: 'Bayta', language: 'en', nameType: 'TRANSLITERATION', periodFrom: null, periodTo: null,
+        verificationStatus: 'REJECTED', version: 3, source: { id: 's', title: 'Gone', deletedAt: new Date() } }],
+    });
+    const details = await villageRepository.findDetails({ id: 'v' });
+    const select = db.village.findFirst.mock.calls[0]?.[0]?.select?.names?.select;
+    expect(select).toMatchObject({ verificationStatus: true, version: true });
+    expect(select).not.toHaveProperty('createdById');
+    expect(details?.names[0]).toMatchObject({ verificationStatus: 'REJECTED', version: 3, source: null });
+  });
+});
+
+describe('villageRepository.findMany with createdById (createdByMe)', () => {
+  const owner = '33333333-3333-4333-8333-333333333333';
+  it('adds a bound, cast creator condition to both UNION sides of the search count and page', async () => {
+    await villageRepository.findMany(baseParams({ createdById: owner }));
+    for (const query of recorded.map(flatten)) {
+      expect(query.text.match(/v\.created_by_id = \$\d+::uuid/g)).toHaveLength(2);
+      expect(query.text).not.toContain(owner);
+      expect(query.values).toContain(owner);
+    }
+  });
+  it('filters the Prisma path before count and page, and is absent when not requested', async () => {
+    db.transaction.mockResolvedValue([1, [row('a')]]);
+    await villageRepository.findMany({ filters: { createdById: owner }, sort: { field: 'nameAr', order: 'asc' }, skip: 0, take: 20 });
+    expect(db.village.count).toHaveBeenCalledWith({ where: expect.objectContaining({ deletedAt: null, createdById: owner }) });
+    await villageRepository.findMany({ filters: {}, sort: { field: 'nameAr', order: 'asc' }, skip: 0, take: 20 });
+    expect(db.village.count).toHaveBeenLastCalledWith({ where: expect.objectContaining({ createdById: undefined }) });
   });
 });

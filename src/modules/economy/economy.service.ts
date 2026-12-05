@@ -122,11 +122,12 @@ export class EconomyService {
     });
   }
 
-  async list(villageId: string, query: ListEconomyQuery): Promise<EconomyListResult> {
+  async list(villageId: string, query: ListEconomyQuery, createdById?: string): Promise<EconomyListResult> {
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
       villageId,
       filters: {
+        createdById,
         search: query.search,
         category: query.category,
         verificationStatus: query.verificationStatus,

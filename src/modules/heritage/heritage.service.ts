@@ -109,11 +109,12 @@ export class HeritageService {
     });
   }
 
-  async list(villageId: string, query: ListHeritageQuery): Promise<HeritageListResult> {
+  async list(villageId: string, query: ListHeritageQuery, createdById?: string): Promise<HeritageListResult> {
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
       villageId,
       filters: {
+        createdById,
         search: query.search,
         category: query.category,
         verificationStatus: query.verificationStatus,

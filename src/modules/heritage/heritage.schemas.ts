@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { HeritageCategory, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -26,6 +27,7 @@ export const villageHeritageParamsSchema = z.object({ villageId: z.uuid() });
 export const heritageParamsSchema = z.object({ id: z.uuid() });
 
 export const listHeritageQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Shared pagination supplies defaults and caps the limit at 100.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

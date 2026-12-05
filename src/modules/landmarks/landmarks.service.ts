@@ -124,11 +124,12 @@ export class LandmarkService {
     });
   }
 
-  async list(villageId: string, query: ListLandmarksQuery): Promise<LandmarkListResult> {
+  async list(villageId: string, query: ListLandmarksQuery, createdById?: string): Promise<LandmarkListResult> {
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
       villageId,
       filters: {
+        createdById,
         search: query.search,
         landmarkType: query.landmarkType,
         verificationStatus: query.verificationStatus,

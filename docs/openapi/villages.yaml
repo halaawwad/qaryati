@@ -162,8 +162,14 @@ paths:
           `areaDunums` sorts last in either direction.
         - **Pagination:** `limit` above 100 is accepted and capped at 100. A page beyond the results returns an
           empty `data` array with the usual `meta`. Unknown query keys are ignored.
-      security: []
+      security: [{}, { bearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
+        - name: createdByMe
+          in: query
+          required: false
+          description: "true lists only records created by the authenticated caller, applied before pagination and totals; all other filters and defaults (including population preferred/includeAll) still apply. The creator comes only from the verified token; creator ids are never accepted. Requires a valid access token of an active account, otherwise 401 (never unfiltered public results). false or omitted: unchanged behaviour."
+          schema: { type: string, enum: ["true", "false"] }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
         - name: search
@@ -187,6 +193,8 @@ paths:
           in: query
           schema: { type: string, enum: [asc, desc], default: asc }
       responses:
+        "401":
+          description: "createdByMe=true without a valid access token of an active account. Never returned for ordinary public reads."
         '200':
           description: A page of villages.
           headers:
@@ -281,7 +289,8 @@ paths:
         The village with its governorate, local authority, name-origin source and active alternate names
         (sorted by name). `idOrSlug` is a UUID or a slug: a UUID-shaped value is looked up as an id, anything
         else as a slug. An unknown or deleted village returns 404. A deleted source is reported as `null`.
-      security: []
+      security: [{}, { bearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
         - $ref: '#/components/parameters/VillageIdOrSlug'
       responses:
@@ -1054,6 +1063,9 @@ components:
       type: object
       required: [id, slug, nameAr, nameEn, latitude, longitude, verificationStatus, governorate, localAuthority]
       properties:
+        isOwn:
+          type: boolean
+          description: "Present only when the request carries a valid access token of an active account: true when that user created the record. No creator id or other user data is exposed. Guests never receive this field."
         id: { type: string, format: uuid }
         slug: { type: string }
         nameAr: { type: string }
@@ -1078,14 +1090,19 @@ components:
 
     VillageAlternateName:
       type: object
-      required: [id, name, language, nameType, periodFrom, periodTo, source]
+      required: [id, name, language, nameType, periodFrom, periodTo, verificationStatus, version, source]
       properties:
+        isOwn:
+          type: boolean
+          description: "Present only when the request carries a valid access token of an active account: true when that user created the record. No creator id or other user data is exposed. Guests never receive this field."
         id: { type: string, format: uuid }
         name: { type: string }
         language: { type: string, enum: [ar, en] }
         nameType: { $ref: '#/components/schemas/VillageNameType' }
         periodFrom: { type: integer, nullable: true, description: First year the name was used. }
         periodTo: { type: integer, nullable: true, description: Last year the name was used. }
+        verificationStatus: { type: string, enum: [PENDING, VERIFIED, REJECTED], description: 'Review state of this name. Additive field; clients that ignore it are unaffected.' }
+        version: { type: integer, minimum: 1, description: 'Optimistic-locking version. Send it as `version` to the name PATCH, verify and reject endpoints.' }
         source:
           type: object
           nullable: true
@@ -1121,6 +1138,9 @@ components:
         - nameOriginSource
         - names
       properties:
+        isOwn:
+          type: boolean
+          description: "Present only when the request carries a valid access token of an active account: true when that user created the record. No creator id or other user data is exposed. Guests never receive this field."
         id: { type: string, format: uuid }
         slug: { type: string }
         pcbsCode: { type: string, nullable: true, description: Code of the Palestinian Central Bureau of Statistics. }

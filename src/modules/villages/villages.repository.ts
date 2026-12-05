@@ -23,7 +23,7 @@ export type VillageListItem = Pick<Village, 'id' | 'slug' | 'nameAr' | 'nameEn' 
 
 export type VillageAlternateName = Pick<
   VillageName,
-  'id' | 'name' | 'language' | 'nameType' | 'periodFrom' | 'periodTo'
+  'id' | 'name' | 'language' | 'nameType' | 'periodFrom' | 'periodTo' | 'verificationStatus' | 'version'
 > & {
   source: Pick<Source, 'id' | 'title'> | null;
 };
@@ -91,6 +91,7 @@ export interface VillageFilters {
   governorateId?: string;
   localAuthorityId?: string;
   verificationStatus?: VerificationStatus;
+  createdById?: string;
 }
 
 export interface VillageListParams {
@@ -277,6 +278,9 @@ function villageDetailsSelect() {
         nameType: true,
         periodFrom: true,
         periodTo: true,
+        // Needed by the existing name PATCH/verify/reject endpoints (optimistic locking, review state).
+        verificationStatus: true,
+        version: true,
         source: { select: { id: true, title: true, deletedAt: true } },
       },
     },
@@ -301,12 +305,13 @@ function activeSource<T extends { deletedAt: Date | null }>(source: T | null): O
 }
 
 // Filters without a search term. A search goes through findIdsBySearch instead (see there for why).
-function buildWhere({ governorateId, localAuthorityId, verificationStatus }: VillageFilters): Prisma.VillageWhereInput {
+function buildWhere({ governorateId, localAuthorityId, verificationStatus, createdById }: VillageFilters): Prisma.VillageWhereInput {
   return {
     deletedAt: null,
     governorateId,
     localAuthorityId,
     verificationStatus,
+    createdById,
   };
 }
 
@@ -359,6 +364,7 @@ async function findIdsBySearch({ filters, sort, skip, take }: VillageListParams)
   if (filters.verificationStatus) {
     conditions.push(Prisma.sql`v.verification_status = ${filters.verificationStatus}::"VerificationStatus"`);
   }
+  if (filters.createdById) conditions.push(Prisma.sql`v.created_by_id = ${filters.createdById}::uuid`);
   const where = Prisma.join(conditions, ' AND ');
 
   const matches = Prisma.sql`

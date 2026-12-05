@@ -1,3 +1,4 @@
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Router } from 'express';
 import { validate } from '../../shared/middlewares/validate.js';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
@@ -7,8 +8,8 @@ import { createPopulationSchema, updatePopulationSchema, reviewPopulationSchema,
 export const villagePopulationRouter = Router({mergeParams: true});
 export const populationRouter = Router();
 villagePopulationRouter.post('/', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADMIN'), validate({params: villagePopulationParamsSchema, body: createPopulationSchema}), controller.create);
-villagePopulationRouter.get('/', validate({params: villagePopulationParamsSchema, query: listPopulationQuerySchema}), controller.list);
-populationRouter.get('/:id', validate({params: populationParamsSchema}), controller.getById);
+villagePopulationRouter.get('/', authenticateOptional, validate({params: villagePopulationParamsSchema, query: listPopulationQuerySchema}), controller.list);
+populationRouter.get('/:id', authenticateOptional, validate({params: populationParamsSchema}), controller.getById);
 populationRouter.patch('/:id', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADMIN'), validate({params: populationParamsSchema, body: updatePopulationSchema}), controller.update);
 populationRouter.delete('/:id', authenticate, requireRole('ADMIN'), validate({params: populationParamsSchema}), controller.softDelete);
 populationRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'), validate({params: populationParamsSchema, body: reviewPopulationSchema}), controller.verify);

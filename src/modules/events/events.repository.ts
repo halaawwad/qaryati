@@ -14,6 +14,8 @@ export type EventDetails = Pick<
 export interface EventListParams {
   villageId: string;
   filters: {
+    /** Only records created by this user (from verified authentication, never from the client). */
+    createdById?: string;
     search?: string;
     category?: string;
     verificationStatus?: VerificationStatus;
@@ -71,6 +73,7 @@ function buildWhere({ villageId, filters }: EventListParams): Prisma.HistoricalE
   const where: Prisma.HistoricalEventWhereInput = {
     ...activeEvent,
     villageId,
+    createdById: filters.createdById,
     verificationStatus: filters.verificationStatus,
     isApproximate: filters.isApproximate,
   };
