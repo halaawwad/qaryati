@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { EconomicCategory, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -15,6 +16,7 @@ export const villageEconomyParamsSchema = z.object({ villageId: z.uuid() });
 export const economyParamsSchema = z.object({ id: z.uuid() });
 
 export const listEconomyQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Shared pagination supplies defaults and caps the limit at 100.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

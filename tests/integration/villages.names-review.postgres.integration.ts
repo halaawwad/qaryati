@@ -127,6 +127,12 @@ describe('Alternate name review, with PostgreSQL', () => {
     expect(verify?.before).toMatchObject({ verificationStatus: 'PENDING', version: 1 });
     expect(verify?.after).toMatchObject({ verificationStatus: 'VERIFIED', version: 2 });
     expect(verify?.actorId).toBe(userId);
+
+    // The public village detail exposes the state the name endpoints need (version, status), no creator id.
+    const { villageRepository } = await import('../../src/modules/villages/villages.repository.js');
+    const listed = (await villageRepository.findDetails({ id: villageId }))?.names.find(n => n.id === created.id);
+    expect(listed).toMatchObject({ verificationStatus: 'REJECTED', version: 3 });
+    expect(listed).not.toHaveProperty('createdById');
   }));
 
   it('a stale version is a 409 and writes nothing; the same decision again needs the new version', safeTest(async () => {

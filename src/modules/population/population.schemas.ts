@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -41,6 +42,7 @@ export type SelectPreferredInput = z.infer<typeof selectPreferredSchema>;
 const bool = z.enum(['true', 'false']).transform(value => value === 'true');
 const year = z.union([z.string().trim().min(1), z.number()]).transform(Number).pipe(z.number().int().min(-2147483648).max(2147483647));
 export const listPopulationQuerySchema = z.object({
+  createdByMe: createdByMeParam,
  page: z.coerce.number().int().positive().optional(), limit: z.coerce.number().int().positive().optional(),
  referenceYear: year.optional(), sourceId: z.uuid().optional(), isEstimate: bool.optional(), isPreferred: bool.optional(), includeAll: bool.optional(), needsReview: bool.optional(),
  verificationStatus: z.enum(VerificationStatus).optional(), sort: z.enum(['referenceYear', 'population', 'createdAt', 'updatedAt']).optional(), order: z.enum(['asc', 'desc']).optional(),

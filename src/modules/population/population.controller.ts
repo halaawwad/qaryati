@@ -1,3 +1,5 @@
+import { ownerArgs } from '../../shared/middlewares/authenticateOptional.js';
+import { oneWithOwnership, withOwnership } from '../../shared/ownership.js';
 import type { RequestHandler } from 'express';
 import type { ListPopulationQuery, PopulationParams, VillagePopulationParams } from './population.schemas.js';
 import { populationService } from './population.service.js';
@@ -7,5 +9,5 @@ export const softDelete: RequestHandler = async (req, res, next) => { try { cons
 export const verify: RequestHandler = async (req, res, next) => { try { const {id} = req.params as PopulationParams; const item = await populationService.review(id, req.body, 'VERIFIED', {actorId: req.user.id, role: req.user.role, requestId: req.requestId}); res.status(200).json({data: item}); } catch (err) { next(err); } };
 export const reject: RequestHandler = async (req, res, next) => { try { const {id} = req.params as PopulationParams; const item = await populationService.review(id, req.body, 'REJECTED', {actorId: req.user.id, role: req.user.role, requestId: req.requestId}); res.status(200).json({data: item}); } catch (err) { next(err); } };
 export const selectPreferred: RequestHandler = async (req, res, next) => { try { const {id} = req.params as PopulationParams; const item = await populationService.selectPreferred(id, req.body, {actorId:req.user.id,role:req.user.role,requestId:req.requestId}); res.status(200).json({data:item}); } catch (err) { next(err); } };
-export const list: RequestHandler = async (req, res, next) => { try { const {villageId} = req.params as VillagePopulationParams; const result = await populationService.list(villageId, req.query as ListPopulationQuery); res.status(200).json({data: result.items, meta: result.meta}); } catch (err) { next(err); } };
-export const getById: RequestHandler = async (req, res, next) => { try { const {id} = req.params as PopulationParams; res.status(200).json({data: await populationService.getById(id)}); } catch (err) { next(err); } };
+export const list: RequestHandler = async (req, res, next) => { try { const {villageId} = req.params as VillagePopulationParams; const query = req.query as ListPopulationQuery; const result = await populationService.list(villageId, query, ...ownerArgs(req, query.createdByMe)); res.status(200).json({data: await withOwnership(req.viewer, 'populationRecord', result.items), meta: result.meta}); } catch (err) { next(err); } };
+export const getById: RequestHandler = async (req, res, next) => { try { const {id} = req.params as PopulationParams; res.status(200).json({data: await oneWithOwnership(req.viewer, 'populationRecord', await populationService.getById(id))}); } catch (err) { next(err); } };

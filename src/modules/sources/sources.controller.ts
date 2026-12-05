@@ -1,3 +1,5 @@
+import { ownerArgs } from '../../shared/middlewares/authenticateOptional.js';
+import { oneWithOwnership, withOwnership } from '../../shared/ownership.js';
 import type { RequestHandler } from 'express';
 import type { ListSourcesQuery, SourceParams } from './sources.schemas.js';
 import { sourceService } from './sources.service.js';
@@ -49,8 +51,9 @@ export const create: RequestHandler = async (req, res, next) => {
 
 export const list: RequestHandler = async (req, res, next) => {
   try {
-    const result = await sourceService.list(req.query as ListSourcesQuery);
-    res.status(200).json({ data: result.items, meta: result.meta });
+    const query = req.query as ListSourcesQuery;
+    const result = await sourceService.list(query, ...ownerArgs(req, query.createdByMe));
+    res.status(200).json({ data: await withOwnership(req.viewer, 'source', result.items), meta: result.meta });
   } catch (err) {
     next(err);
   }
@@ -60,7 +63,7 @@ export const getById: RequestHandler = async (req, res, next) => {
   try {
     const { id } = req.params as SourceParams;
     const source = await sourceService.getById(id);
-    res.status(200).json({ data: source });
+    res.status(200).json({ data: await oneWithOwnership(req.viewer, 'source', source) });
   } catch (err) {
     next(err);
   }

@@ -1,3 +1,4 @@
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Router } from 'express';
 import { validate } from '../../shared/middlewares/validate.js';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
@@ -17,11 +18,12 @@ eventsRouter.delete('/:id', authenticate, requireRole('ADMIN'),
 
 villageEventsRouter.get(
   '/',
+  authenticateOptional,
   validate({ params: villageEventsParamsSchema, query: listEventsQuerySchema }),
   controller.list,
 );
 
-eventsRouter.get('/:id', validate({ params: eventParamsSchema }), controller.getById);
+eventsRouter.get('/:id', authenticateOptional, validate({ params: eventParamsSchema }), controller.getById);
 
 eventsRouter.post('/:id/verify', authenticate, requireRole('REVIEWER', 'ADMIN'),
   validate({ params: eventParamsSchema, body: reviewEventSchema }), controller.verify);

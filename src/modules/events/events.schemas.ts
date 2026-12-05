@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -46,6 +47,7 @@ const yearQuerySchema = z.union([z.string().trim().min(1), z.number()])
   .pipe(z.number().int().min(-2147483648).max(2147483647));
 
 export const listEventsQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Values above MAX_LIMIT are accepted and capped by parsePagination.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

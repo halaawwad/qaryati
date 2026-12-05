@@ -1,3 +1,4 @@
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Router } from 'express';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
@@ -18,11 +19,12 @@ villageEconomyRouter.post(
 
 villageEconomyRouter.get(
   '/',
+  authenticateOptional,
   validate({ params: villageEconomyParamsSchema, query: listEconomyQuerySchema }),
   controller.list,
 );
 
-economyRouter.get('/:id', validate({ params: economyParamsSchema }), controller.getById);
+economyRouter.get('/:id', authenticateOptional, validate({ params: economyParamsSchema }), controller.getById);
 economyRouter.patch('/:id', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADMIN'),
   validate({ params: economyParamsSchema, body: updateEconomySchema }), controller.update);
 economyRouter.delete('/:id', authenticate, requireRole('ADMIN'),

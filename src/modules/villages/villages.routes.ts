@@ -1,4 +1,5 @@
 
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Role } from '@prisma/client';
 import { Router } from 'express';
 
@@ -65,12 +66,14 @@ villagesRouter.post(
 
 villagesRouter.get(
   '/',
+  authenticateOptional,
   validate({ query: listVillagesQuerySchema }),
   controller.list,
 );
 
 villagesRouter.get(
   '/:idOrSlug',
+  authenticateOptional,
   validate({ params: villageDetailsParamsSchema }),
   controller.getByIdOrSlug,
 );
