@@ -225,6 +225,10 @@ h3 { font-size: 1.35rem; }
 
 /* Public data: preserve the existing palette and RTL layout. */
 .table-scroll { overflow-x: auto; }
+.management-details dd { min-width: 0; overflow-wrap: anywhere; }
+.source-selector { min-width: 0; }
+.source-selector select { min-width: 0; max-width: 100%; }
+.source-selector .item__actions { flex-wrap: wrap; }
 .table-scroll table { width: 100%; border-collapse: collapse; }
 .table-scroll th, .table-scroll td { padding: .6rem; text-align: start; border-bottom: 1px solid #d6c9ad; }
 :focus-visible { outline: 3px solid #b4532a; outline-offset: 3px; }

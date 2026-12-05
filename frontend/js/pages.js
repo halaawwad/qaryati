@@ -1,17 +1,20 @@
+import { mutationGate } from './management-actions.js';
+import { createSourceResolver } from './source-resolver.js';
 import { pagedPanel, loadPanel, sourceReference } from './public-data.js';
 import { renderGrowth, renderPopulation } from './population-view.js';
 import { installImageFallback } from './image-fallback.js';
 import { PHOTOS, img, statusBadge, photoFor, MODULES, L } from './presentation.js';
-import { esc, num, safeUrl, errorBox, toast } from './render.js';
-import { canReview, canContribute } from './permissions.js';
+import { esc, num, errorBox, toast } from './render.js';
+import { canReview, canContribute, canModerate, canManageVillage } from './permissions.js';
 import { bindForm } from './forms.js';
 import { latestOnly } from './lifecycle.js';
 import { isCancelled } from './errors.js';
 
 export function createPages({ root: $app, scope, request, session, reload }) {
   const pendingReviews = new Set();
+  let villageGate;
   const detailRequests = latestOnly();
-  if ($app) installImageFallback($app, scope);
+  if ($app) { installImageFallback($app, scope); createSourceResolver({ root: $app, scope, request }); }
   const document = { getElementById: id => $app.querySelector('#' + id),
     querySelectorAll: selector => $app.querySelectorAll(selector) };
   const api = async (path, options = {}) => {
@@ -88,7 +91,7 @@ async function pageVillages(params) {
   const q = { page: params.get('page') || '1', search: params.get('search') || '', governorateId: params.get('governorateId') || '', sort: params.get('sort') || 'nameAr', order: params.get('order') || 'asc' };
   $app.innerHTML = `
     <section class="section"><div class="wrap">
-      <div class="section__head"><div><p class="kicker">دليل القرى</p><h2>القرى</h2></div><span class="muted" id="count"></span></div>
+      <div class="section__head"><div><p class="kicker">دليل القرى</p><h2>القرى</h2>${canContribute(session.user()) ? '<a class="btn btn--sm" href="#/villages/new">إضافة قرية</a>' : ''}</div><span class="muted" id="count"></span></div>
       <form class="filters" id="filters">
         <input class="input" aria-label="البحث عن قرية" maxlength="100" name="search" placeholder="بحث بالاسم العربي أو الإنجليزي أو الاسم البديل" value="${esc(q.search)}">
         <select class="input" aria-label="المحافظة" name="governorateId"><option value="">كل المحافظات</option></select>
@@ -153,7 +156,7 @@ async function pageVillage(slug) {
         <p class="kicker" style="color:#f0c9a8">${esc(v.governorate?.nameAr || '')}</p>
         <h1>${esc(v.nameAr)}</h1><p>صورة توضيحية عامة، وليست توثيقاً للقرية</p>
         ${v.nameEn ? `<span class="vhero__en">${esc(v.nameEn)}</span>` : ''}
-        <div style="margin-top:10px">${statusBadge(v.verificationStatus)}</div>
+        <div style="margin-top:10px">${statusBadge(v.verificationStatus)}</div>${canManageVillage(session.user(),v) ? `<a class="btn" href="#/village/${encodeURIComponent(v.slug)}/edit">إدارة القرية</a>` : ''}${canContribute(session.user()) ? `<a class="btn btn--ghost" href="#/village/${encodeURIComponent(v.slug)}/names">إدارة الأسماء</a>` : ''}
       </div>
     </section>
     <div class="wrap section" style="padding-top:32px">
@@ -162,7 +165,7 @@ async function pageVillage(slug) {
           ${v.historicalOverview || v.nameOrigin || v.locationDescription ? `<div class="panel"><h2>عن القرية</h2>
             ${v.historicalOverview ? `<p>${esc(v.historicalOverview)}</p>` : ''}
             ${v.locationDescription ? `<p><strong>الموقع:</strong> ${esc(v.locationDescription)}</p>` : ''}
-            ${v.nameOrigin ? `<p><strong>أصل الاسم:</strong> ${esc(v.nameOrigin)}${v.nameOriginSource ? ` <span class="muted">(المصدر: ${safeUrl(v.nameOriginSource.url) ? `<a href="${esc(safeUrl(v.nameOriginSource.url))}" target="_blank" rel="noopener">${esc(v.nameOriginSource.title)}</a>` : esc(v.nameOriginSource.title)})</span>` : ''}</p>` : ''}
+            ${v.nameOrigin ? `<p><strong>أصل الاسم:</strong> ${esc(v.nameOrigin)}${v.nameOriginSource ? ` ${sourceReference(v.nameOriginSource)}` : ''}</p>` : ''}
           </div>` : ''}
           <div class="panel" id="population"><h2>السكان عبر السنين</h2><div class="loading" style="padding:24px">…</div></div>
           <div class="panel"><h2>الأرض وما عليها</h2>
@@ -185,12 +188,19 @@ async function pageVillage(slug) {
           <div class="panel" id="statsPanel"><h2>بالأرقام</h2><p class="muted">السجلات النشطة بجميع حالات المراجعة</p><div id="statsBody"></div></div>
           <div class="panel"><h2>قرى قريبة</h2><div id="nearby"><p class="empty">${hasCoords ? '…' : 'لا توجد إحداثيات بعد.'}</p></div><div id="nearbyRadius">${hasCoords ? '' : 'لا توجد إحداثيات لحساب القرب.'}</div></div>
           ${canReview(session.user()) ? `<div class="panel"><h2>مراجعة القرية</h2><div class="item__actions">
-            <button class="btn btn--ok btn--sm" data-review="villages/${v.id}" data-act="verify" data-version="${v.version}" data-field="version">توثيق</button>
-            <button class="btn btn--bad btn--sm" data-review="villages/${v.id}" data-act="reject" data-version="${v.version}" data-field="version">رفض</button></div></div>` : ''}
+            ${canModerate(session.user(),v,'verify') ? `<button class="btn btn--ok btn--sm" data-mutation data-review="villages/${v.id}" data-act="verify" data-version="${v.version}" data-field="version">توثيق</button>` : ''}
+            ${canModerate(session.user(),v,'reject') ? `<button class="btn btn--bad btn--sm" data-review="villages/${v.id}" data-act="reject" data-version="${v.version}" data-field="version">رفض</button>` : ''}</div><div id="villageReviewError"></div><div id="villageRecovery"></div></div>` : ''}
         </aside>
       </div>
     </div>`;
 
+  const reviewIdentity = session.current?.()?.id ?? session.user()?.id;
+  villageGate = mutationGate({root:$app,scope,session,onReconcile: () => {
+    document.getElementById('villageRecovery').innerHTML = '<p>تعذّر تأكيد الحفظ. تحققي من البيانات قبل أي إجراء آخر.</p><button class="btn" id="villageFreshRead">إعادة تحميل البيانات</button>';
+    document.getElementById('villageFreshRead').onclick = () => {
+      if (scope.active() && reviewIdentity === (session.current?.()?.id ?? session.user()?.id)) reload();
+    };
+  }});
   renderNames(v);
   loadPopulation(v);
   const routeParams = new URLSearchParams(globalThis.location?.hash.split('?')[1] || '');
@@ -291,6 +301,17 @@ function reviewHandler(after) {
     const b = e.target.closest('[data-review]');
     if (!b || !scope.active() || pendingReviews.has(b.dataset.review)) return;
     const entity = b.dataset.review;
+    if (entity.startsWith('villages/')) {
+      if (!canReview(session.user())) return;
+      try {
+        const applied = await villageGate(() => api('/' + entity + '/' + b.dataset.act,
+          {method:'POST',retryAuth:false,body:{version:Number(b.dataset.version)}}));
+        if (applied) reload();
+      } catch (error) {
+        if (scope.active() && !isCancelled(error)) document.getElementById('villageReviewError').innerHTML = errorBox(error);
+      }
+      return;
+    }
     pendingReviews.add(entity);
     const actions = () => [...document.querySelectorAll('[data-review]')].filter(button => button.dataset.review === entity);
     actions().forEach(button => { button.disabled = true; });

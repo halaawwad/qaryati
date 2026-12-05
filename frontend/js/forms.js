@@ -6,6 +6,7 @@ export function submitOnce(task) {
   return async (...args) => { if (pending) return; pending = true; try { return await task(...args); } finally { pending = false; } };
 }
 export function validateForm(values, kind) {
+  if (typeof kind === 'function') return kind(values);
   const details = [];
   const add = (field, message) => details.push({ field:`body.${field}`, message });
   if (kind === 'name') {
@@ -54,7 +55,7 @@ export function bindForm(form, message, scope, kind, action) {
       }
       form.querySelector('[aria-invalid="true"]')?.focus();
     } finally {
-      controls.forEach((el, i) => { el.disabled = states[i]; });
+      controls.forEach((el, i) => { el.disabled = states[i] || el.dataset?.mutationLocked === 'true'; });
       buttons.forEach((el, i) => { el.textContent = labels[i]; }); form.removeAttribute('aria-busy');
     }
   });

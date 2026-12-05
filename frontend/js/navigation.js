@@ -4,7 +4,7 @@ export function renderNav(session) {
   const r = location.hash || '#/';
   const user = session.user();
   const link = (href, text) => `<a href="${href}" class="${r === href || (href !== '#/' && r.startsWith(href)) ? 'is-active' : ''}">${text}</a>`;
-  document.getElementById('nav').innerHTML = [link('#/', 'الرئيسية'), link('#/villages', 'القرى'), link('#/about', 'عن المنصة'),
+  document.getElementById('nav').innerHTML = [link('#/', 'الرئيسية'), link('#/villages', 'القرى'), link('#/sources', 'المصادر'), link('#/about', 'عن المنصة'),
     session.current()?.accessToken
       ? `<span class="nav__user">${user ? `${esc(user.fullName)} · ${esc(L(user.role))}` : 'الجلسة تحتاج التحقق'}</span><button type="button" id="logout">خروج</button>${user ? '' : link('#/login', 'دخول')}`
       : `${link('#/login', 'دخول')}<a class="btn btn--sm" href="#/register">انضم كمحرّر</a>`].join('');

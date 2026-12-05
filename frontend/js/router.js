@@ -1,6 +1,7 @@
 import { createScope, parseRoute } from './lifecycle.js';
 import { createPages } from './pages.js';
 import { createAuthPages } from './auth-pages.js';
+import { createManagementPages } from './management-pages.js';
 import { errorBox } from './render.js';
 import { isCancelled } from './errors.js';
 
@@ -13,7 +14,7 @@ export function createRouter({ host, request, session, onNavigate }) {
     const root = host.ownerDocument.createElement('div');
     host.replaceChildren(root);
     const options = { root, scope: active, request, session, reload: navigate };
-    const pages = { ...createPages(options), ...createAuthPages(options) };
+    const pages = { ...createPages(options), ...createAuthPages(options), ...createManagementPages(options) };
     const route = parseRoute(location.hash);
     onNavigate(); window.scrollTo(0, 0); host.focus({ preventScroll: true });
     try {

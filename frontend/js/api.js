@@ -44,7 +44,7 @@ export function createApi(transport, session) {
     if (auth && !before?.accessToken) throw new ApiError(401);
     try { return await transport(path, { ...options, token: auth ? before.accessToken : undefined }); }
     catch (e) {
-      if (!auth || e.status !== 401 || options.signal?.aborted) throw e;
+      if (!auth || e.status !== 401 || options.signal?.aborted || options.retryAuth === false) throw e;
       await session.refresh(before);
       if (options.signal?.aborted) throw cancelled();
       const after = session.current();

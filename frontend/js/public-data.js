@@ -3,7 +3,7 @@ import { latestOnly } from './lifecycle.js';
 
 export const sourceReference = source => source == null
   ? '<span class="muted">المصدر غير متاح</span>'
-  : `<span class="muted">المصدر: ${esc(source.title ?? source.id ?? source)}</span>`;
+  : `<span class="muted">المصدر: <a href="#/source/${encodeURIComponent(source.id ?? source)}" ${source.title ? `data-source-known-id="${esc(source.id)}"` : `data-source-id="${esc(source.id ?? source)}"`}>${esc(source.title ?? 'عرض المصدر')}</a></span>`;
 
 // One request per explicit page action; replace rows rather than accumulating them.
 export function pagedPanel({ box, scope, request, path, render, page = 1, onPage = () => {}, visible = () => true }) {

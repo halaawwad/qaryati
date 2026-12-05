@@ -14,6 +14,8 @@ export const CARD_PHOTOS = ['rows', 'village', 'picking', 'rocks', 'harvest', 'p
 export const photoFor = (key) => PHOTOS[CARD_PHOTOS[[...String(key)].reduce((a, c) => a + c.charCodeAt(0), 0) % CARD_PHOTOS.length]];
 
 export const LABELS = {
+  CENSUS: 'تعداد', BOOK: 'كتاب', ARTICLE: 'مقال', GOVERNMENT: 'مصدر حكومي', WEBSITE: 'موقع إلكتروني', ORAL: 'رواية شفوية',
+  ar: 'العربية', en: 'الإنجليزية',
   VERIFIED: 'موثّق', PENDING: 'قيد المراجعة', REJECTED: 'مرفوض',
   ADMIN: 'مدير', REVIEWER: 'مراجِع', EDITOR: 'محرّر',
   MUNICIPALITY: 'بلدية', VILLAGE_COUNCIL: 'مجلس قروي', PROJECT_COMMITTEE: 'لجنة مشاريع',

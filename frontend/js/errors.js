@@ -6,6 +6,7 @@ export class ApiError extends Error {
 }
 function messageFor(status, code) {
   const messages = {
+    CHANGE_REQUEST_REQUIRED: 'يتطلب هذا التعديل طلب تغيير. هذه الواجهة لم تُنفّذ بعد؛ لم يُحفظ التعديل.',
     INVALID_CREDENTIALS: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
     EMAIL_TAKEN: 'البريد الإلكتروني مسجّل مسبقاً.',
     NETWORK_ERROR: 'تعذّر الاتصال بالخادم. تحققي من الاتصال قبل المحاولة مجدداً.',

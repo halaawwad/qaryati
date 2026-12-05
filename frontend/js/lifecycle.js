@@ -16,8 +16,12 @@ export function parseRoute(hash) {
     const [path, query = ''] = (hash.replace(/^#/, '') || '/').split('?');
     const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
     if (!parts.length) return { page: 'home' };
+    if (parts.length === 2 && parts[1] === 'new' && ['sources','villages'].includes(parts[0])) return {page:parts[0] === 'sources' ? 'sourceCreate' : 'villageCreate'};
+    if (parts[0] === 'source' && parts.length === 2) return {page:'sourceDetail',slug:parts[1]};
+    if (parts[0] === 'source' && parts.length === 3 && parts[2] === 'edit') return {page:'sourceEdit',slug:parts[1]};
+    if (parts[0] === 'village' && parts.length === 3 && ['edit','names'].includes(parts[2])) return {page:parts[2] === 'edit' ? 'villageEdit' : 'villageNames',slug:parts[1]};
     if (parts[0] === 'village' && parts.length === 2) return { page:'village', slug:parts[1] };
-    if (parts.length === 1 && ['villages','login','register','about'].includes(parts[0])) return { page:parts[0], params:new URLSearchParams(query) };
+    if (parts.length === 1 && ['villages','sources','login','register','about'].includes(parts[0])) return { page:parts[0], params:new URLSearchParams(query) };
   } catch { /* Malformed escapes use the same safe not-found view. */ }
   return { page:'notFound' };
 }

@@ -308,3 +308,33 @@ test('recorded nearby DTO renders linked villages, named places and null versus 
   assert.ok(html.includes('href="#/village/linked-village">Linked village'));assert.match(html,/Named &lt;place&gt;/);
   assert.ok(html.includes(Number(0).toLocaleString('ar-PS')+' كم'));assert.match(html,/المسافة غير متاحة/);assert.doesNotMatch(html,/— كم|undefined|null/);assert.equal((html.match(/<a /g)||[]).length,1);scope.dispose();
 });
+
+for(const role of [null,'EDITOR','REVIEWER','ADMIN'])for(const status of ['PENDING','VERIFIED','REJECTED'])test('public village action visibility '+role+' '+status,async()=>{
+  const r=root(),scope=createScope();
+  try {
+    await createPages({root:r,scope,session:{user:()=>role?{role,id:'user'}:null},reload(){},request:async path=>path==='/villages/beita'?{data:{...village('beita'),version:9,verificationStatus:status}}:auxiliary(path)}).village('beita');
+    const review=role==='ADMIN'||role==='REVIEWER';
+    assert.equal(r.innerHTML.includes('data-act="verify"'),review&&status!=='VERIFIED');
+    assert.equal(r.innerHTML.includes('data-act="reject"'),review&&status!=='REJECTED');
+    assert.equal(r.innerHTML.includes('#/village/beita/edit'),review);
+    assert.equal(r.innerHTML.includes('#/village/beita/names'),Boolean(role));
+    assert.doesNotMatch(r.innerHTML,/change-requests|createdById/);
+    assert.equal(r.node('villageRecovery').innerHTML,'');
+  } finally {scope.dispose();}
+});
+
+test('actual village moderation locks both actions after conflict and never replays',async()=>{
+  const r=root(),scope=createScope(),pending=deferred();let writes=0,reloads=0;
+  const buttons=['verify','reject'].map(act=>{const b=new Element();b.dataset={review:'villages/beita',act,version:'9',field:'version'};b.closest=()=>b;return b;});
+  r.querySelectorAll=s=>s==='[data-mutation]'?buttons:[];
+  try {
+    await createPages({root:r,scope,session:{user:()=>({role:'ADMIN',id:'admin'})},reload:()=>reloads++,request:async(path,o)=>{
+      if(o.method){writes++;assert.equal(o.retryAuth,false);await pending.promise;throw new ApiError(409);}
+      return path==='/villages/beita'?{data:{...village('beita'),version:9}}:auxiliary(path);
+    }}).village('beita');
+    const first=r.onclick({target:buttons[0]});await r.onclick({target:buttons[1]});assert.equal(writes,1);assert.ok(buttons.every(b=>b.disabled));
+    pending.resolve();await first;assert.equal(reloads,0);assert.match(r.node('villageRecovery').innerHTML,/villageFreshRead/);
+    await r.onclick({target:buttons[1]});assert.equal(writes,1);assert.ok(buttons.every(b=>b.disabled));
+    r.node('villageFreshRead').onclick();assert.equal(reloads,1);
+  } finally {scope.dispose();}
+});

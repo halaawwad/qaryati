@@ -106,6 +106,45 @@ Village content and population lists use metadata-driven, replace-in-place pages
 
 Names are embedded in village details. Nearby relationships, radius results, growth and statistics are unpaginated backend contracts; all returned entries are displayed. Missing coordinates do not hide recorded nearby relationships. Statistics count all active statuses.
 
-Growth uses the backend preferred series and rounded change values, with year-proportional chart spacing and a table alternative. Preferred does not mean verified. The growth response lacks review status; the separate population table displays it. Source IDs are shown when responses do not embed source titles; no publisher is inferred. Name-source titles are displayed where supplied. Full source-detail browsing is deferred. Stock images are explicitly illustrative and have local accessible failure placeholders.
+Growth uses the backend preferred series and rounded change values, with year-proportional chart spacing and a table alternative. Preferred does not mean verified. The growth response lacks review status; the separate population table displays it. Phase 4 resolves source titles and links to source details as described below; no publisher is inferred. Stock images are explicitly illustrative and have local accessible failure placeholders.
 
 Phase 3 tests are Node tests with mocked HTTP/DOM adapters, not browser rendering tests. Browser acceptance should check keyboard tabs, table scrolling at mobile widths, slow/offline panel retries, page 6+ with sufficient records, URL restoration, zero/empty/error distinctions, blocked images and unchanged public navigation. Do not use persistent authenticated mutations for these checks.
+
+## Phase 4 sources and village management
+
+The public sources directory supports only the backend's type and verification-status
+filters and metadata-driven pages. Source details show available bibliographic fields,
+status and safe external links. Village management is linked from village details;
+contributor creation is linked from both directories. Optional blank edit fields mean
+explicit null, unchanged fields are omitted, and coordinates change as a pair.
+
+Forms and actions share a mutation lock. Conflict or ambiguous failure requires an
+explicit fresh read before another attempt; refresh discards draft fields only after
+confirmation. Delete always requires confirmation. Backend authorization is authoritative.
+Ambiguous failures include HTTP 5xx/408, timeouts and network failures. Cancellation or
+session replacement cannot unlock or complete an old mutation. Phase 4 management writes
+opt out of the API client's authentication replay too; a 401 is shown for explicit
+recovery. Existing read/session refresh behavior is unchanged. Definitive validation and
+authorization failures permit a corrected explicit attempt.
+Ownership-dependent editor PATCH and version-dependent alternate-name operations are
+deferred: exact contracts and proposed minimal backend changes are in
+[PHASE4-CHECKPOINT.md](PHASE4-CHECKPOINT.md). Source rejected-state editing is prohibited;
+reviewer/admin village editing is supported. Existing alternate-name creation remains,
+with an additional form for period/source fields and admin deletion.
+
+Village origin-source and alternate-name source fields use the reusable source selector.
+It displays titles but submits IDs, retains the current source across pages, and offers
+“no source” for optional clearing (null on a changed PATCH field). Browsing fetches one
+20-record page per explicit action, with loading/error/retry states and stale-response
+guards. No unsupported search or automatic catalogue download. Source types, statuses
+and name-type controls use Arabic labels while preserving backend enum values.
+
+Source references reuse embedded titles, otherwise resolve at most 40 distinct entries
+per route with four concurrent GETs. The cache is route-local and deduplicates failures too.
+References beyond the budget remain clickable as “view source”; deleted sources are
+labelled unavailable. No full catalogue prefetch, invented provenance or provider requests.
+
+Acceptance: public source filters/pages/details; creator/editor/reviewer/admin controls;
+reference selector changes and failures; paired coordinates and clearing optional fields;
+409/ambiguous responses and explicit reload; delete cancellation; source title links;
+RTL/mobile widths. Perform mutation checks only with mocks or disposable fixtures.
