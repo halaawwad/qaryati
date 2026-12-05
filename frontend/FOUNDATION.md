@@ -148,3 +148,7 @@ Acceptance: public source filters/pages/details; creator/editor/reviewer/admin c
 reference selector changes and failures; paired coordinates and clearing optional fields;
 409/ambiguous responses and explicit reload; delete cancellation; source title links;
 RTL/mobile widths. Perform mutation checks only with mocks or disposable fixtures.
+
+## Phases 5–10 additions
+
+New route modules share `js/page-kit.js` (route- and identity-guarded `api`, writes without automatic auth replay) and the existing `recoveryGate`/`mutationGate`. Route map: `village/:slug/content/:kind/...`, `population/:id`, `village/:slug/population/new`, `change-requests`, `change-request/:id`, `review`, `village/:slug/geo`, `admin/users`, `admin/user/:id`. Maps use `js/map-view.js` (OSM tiles, attribution, no third-party library). Theme and language preferences live in `localStorage` keys `qaryati.theme` and `qaryati.lang`; Arabic remains the source text and default. Page tests share `tests/dom-fixture.mjs`, a string-backed DOM adapter (not a renderer). Details per phase: `PHASE5-CHECKPOINT.md` … `PHASE11-CHECKPOINT.md`, status in `IMPLEMENTATION-PROGRESS.md`.
