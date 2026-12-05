@@ -1,4 +1,5 @@
 import { esc } from './render.js';
+import { isEnglish, LABELS_EN } from './i18n.js';
 export const IMG = (id, w = 1400) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=70`;
 export const PHOTOS = {
   hero: { id: '1785440944109-4021897d9e13', alt: 'بستان زيتون وسنسلة حجرية تحت سماء زرقاء' },
@@ -14,6 +15,7 @@ export const CARD_PHOTOS = ['rows', 'village', 'picking', 'rocks', 'harvest', 'p
 export const photoFor = (key) => PHOTOS[CARD_PHOTOS[[...String(key)].reduce((a, c) => a + c.charCodeAt(0), 0) % CARD_PHOTOS.length]];
 
 export const LABELS = {
+  true: 'نعم', false: 'لا',
   CENSUS: 'تعداد', BOOK: 'كتاب', ARTICLE: 'مقال', GOVERNMENT: 'مصدر حكومي', WEBSITE: 'موقع إلكتروني', ORAL: 'رواية شفوية',
   ar: 'العربية', en: 'الإنجليزية',
   VERIFIED: 'موثّق', PENDING: 'قيد المراجعة', REJECTED: 'مرفوض',
@@ -26,9 +28,9 @@ export const LABELS = {
   CROP: 'محصول', LIVESTOCK: 'ثروة حيوانية', INDUSTRY: 'صناعة', TRADE: 'تجارة',
   SCHOOL: 'مدرسة', CLINIC: 'عيادة', LIBRARY: 'مكتبة', COMMUNITY_CENTER: 'مركز مجتمعي', PARK: 'حديقة', SPORTS: 'رياضة',
 };
-export const L = (v) => LABELS[v] ?? v ?? '—';
+export const L = (v) => (isEnglish() ? LABELS_EN[v] : null) ?? LABELS[v] ?? v ?? '—';
 export const MODULES = [
-  { key: 'landmarks', title: 'المعالم', name: (x) => x.nameAr || x.nameEn, type: (x) => x.landmarkType },
+  { key: 'landmarks', title: 'المعالم', name: (x) => (isEnglish() ? x.nameEn || x.nameAr : x.nameAr || x.nameEn), type: (x) => x.landmarkType },
   { key: 'heritage', title: 'التراث', name: (x) => x.name, type: (x) => x.category },
   { key: 'economy', title: 'الاقتصاد والزراعة', name: (x) => x.name, type: (x) => x.category, extra: (x) => (x.isMajor ? 'نشاط رئيسي' : '') + (x.asOfYear != null ? ` · ${x.asOfYear}` : '') },
   { key: 'facilities', title: 'المرافق', name: (x) => x.name, type: (x) => x.facilityType, extra: (x) => (x.asOfYear != null ? String(x.asOfYear) : '') },

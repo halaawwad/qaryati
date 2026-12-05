@@ -1,6 +1,7 @@
 import { esc, safeUrl } from './render.js';
 import { ApiError } from './errors.js';
 import { L } from './presentation.js';
+import { tr } from './i18n.js';
 
 export const SOURCE_TYPES = ['CENSUS','BOOK','ARTICLE','GOVERNMENT','WEBSITE','ORAL','OTHER'];
 export const sourceFields = [
@@ -44,7 +45,7 @@ export function payloadFor(fields, values, original = null) {
       if (type === 'positive' && value <= 0) fail(key,'القيمة يجب أن تكون موجبة.');
     }
     const max = {nameAr:200,nameEn:200,name:200,pcbsCode:20,nameOrigin:5000,locationDescription:10000,historicalOverview:10000}[key];
-    if (max && raw.length > max) fail(key,`الحد الأقصى ${max} حرف.`);
+    if (max && raw.length > max) fail(key,tr(`الحد الأقصى ${max} حرف.`, `Maximum ${max} characters.`));
     parsed[key] = value;
     if (original ? String(values[key] ?? '') !== String(original[key] ?? '') && value !== (original[key] ?? null) : value !== null) output[key] = value;
   }

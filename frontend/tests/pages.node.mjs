@@ -125,19 +125,24 @@ test('late registration completion cannot log in over a newer session',async()=>
   } finally {scope.dispose();globalThis.FormData=NativeFormData;}
 });
 
-for (const outcome of ['success','conflict','network','cancel']) test(`actual moderation handler locks both entity actions: ${outcome}`,async t=>{
+for (const outcome of ['success','conflict','network','cancel','forbidden']) test(`actual tab moderation: one write, explicit recovery: ${outcome}`,async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const previousDocument=globalThis.document,notice=new Element();globalThis.document={getElementById:()=>notice};
   const r=root(),scope=createScope(),gate=deferred();let calls=0,reloads=0,requestSignal;
+  const reviewer={user:()=>({id:'r',role:'REVIEWER'}),current:()=>({id:'s'})};
   const button=act=>{const b=new Element();b.dataset={review:'landmarks/item-1',act,version:'7',field:'version'};b.closest=()=>b;return b;};
   const verify=button('verify'),reject=button('reject'),other=button('verify');other.dataset.review='landmarks/item-2';
   r.querySelectorAll=selector=>selector==='[data-review]'?[verify,reject,other]:[];
   try {
-    await createPages({root:r,scope,session,reload:()=>reloads++,request:async(path,options)=>{
+    const guest=createScope();
+    await createPages({root:r,scope:guest,session,reload(){},request:async(p,o)=>{if(o.method)calls++;return p==='/villages/beita'?{data:village('beita')}:auxiliary(p);}}).village('beita');
+    await r.onclick({target:verify});assert.equal(calls,0,'guests never post');guest.dispose();
+    await createPages({root:r,scope,session:reviewer,reload:()=>reloads++,request:async(path,options)=>{
       if(options.method==='POST'){
-        calls++;requestSignal=options.signal;assert.equal(path,'/landmarks/item-1/verify');assert.deepEqual(options.body,{version:7});await gate.promise;
+        calls++;requestSignal=options.signal;assert.equal(path,'/landmarks/item-1/verify');assert.deepEqual(options.body,{version:7});assert.equal(options.retryAuth,false);await gate.promise;
         if(outcome==='conflict')throw new ApiError(409,'VERSION_CONFLICT');
         if(outcome==='network')throw new ApiError();
+        if(outcome==='forbidden')throw new ApiError(403,'FORBIDDEN');
         return {data:{}};
       }
       return path==='/villages/beita'?{data:village('beita')}:auxiliary(path);
@@ -147,10 +152,18 @@ for (const outcome of ['success','conflict','network','cancel']) test(`actual mo
     await handler({target:reject});await handler({target:verify});assert.equal(calls,1);
     if(outcome==='cancel')scope.dispose();
     gate.resolve();await pending;
-    assert.equal(calls,1);assert.equal(verify.disabled,false);assert.equal(reject.disabled,false);
-    if(outcome==='cancel'){assert.equal(requestSignal.aborted,true);assert.equal(reloads,0);assert.equal(notice.textContent,'');}
-    else {assert.equal(reloads,1);assert.ok(notice.textContent);}
-    if(outcome==='conflict')assert.ok(notice.textContent.includes('تغيّر السجل'));
+    assert.equal(calls,1);
+    const locked=outcome==='conflict'||outcome==='network';
+    assert.equal(verify.disabled,locked);assert.equal(reject.disabled,locked);
+    if(outcome==='success'){assert.equal(reloads,1);assert.ok(notice.textContent);}
+    else assert.equal(reloads,0,'no automatic reload or replay after a failure');
+    if(outcome==='cancel')assert.equal(requestSignal.aborted,true);
+    if(locked){
+      assert.match(r.node('tabRecovery').innerHTML,/لن نعيد الإرسال تلقائياً/);
+      await handler({target:verify});assert.equal(calls,1,'locked row is never re-posted');
+      r.node('tabFreshRead').onclick();assert.equal(reloads,1,'explicit fresh read');
+    }
+    if(outcome==='forbidden'){assert.ok(r.node('tabReviewMsg').innerHTML);assert.equal(r.node('tabRecovery').innerHTML,'');}
   } finally {scope.dispose();globalThis.document=previousDocument;}
 });
 
@@ -305,7 +318,7 @@ test('recorded nearby DTO renders linked villages, named places and null versus 
       {placeName:'Named <place>',placeType:'CITY',relation:'NEARBY',distanceKm:null,village:null}
     ]};return auxiliary(path);
   }}).village('beita');await flush();const html=r.node('nearby').innerHTML;
-  assert.ok(html.includes('href="#/village/linked-village">Linked village'));assert.match(html,/Named &lt;place&gt;/);
+  assert.ok(html.includes('href="#/village/linked-village" data-user-content>Linked village'));assert.match(html,/Named &lt;place&gt;/);
   assert.ok(html.includes(Number(0).toLocaleString('ar-PS')+' كم'));assert.match(html,/المسافة غير متاحة/);assert.doesNotMatch(html,/— كم|undefined|null/);assert.equal((html.match(/<a /g)||[]).length,1);scope.dispose();
 });
 
@@ -336,5 +349,23 @@ test('actual village moderation locks both actions after conflict and never repl
     pending.resolve();await first;assert.equal(reloads,0);assert.match(r.node('villageRecovery').innerHTML,/villageFreshRead/);
     await r.onclick({target:buttons[1]});assert.equal(writes,1);assert.ok(buttons.every(b=>b.disabled));
     r.node('villageFreshRead').onclick();assert.equal(reloads,1);
+  } finally {scope.dispose();}
+});
+test('village map loads further landmark/facility pages only on explicit click, capped per kind',async()=>{
+  const r=root(),scope=createScope(),calls=[];
+  const pageOf=(path,total)=>{const n=Number(new URLSearchParams(path.split('?')[1]).get('page'));return {data:[{id:'x'+n,latitude:32+n/100,longitude:35,nameAr:'m'+n,name:'f'+n}],meta:{page:n,limit:100,total,totalPages:Math.ceil(total/100),hasNextPage:n*100<total,hasPrevPage:n>1}};};
+  try {
+    await createPages({root:r,scope,session,reload(){},request:async path=>{calls.push(path);
+      if(path==='/villages/beita')return {data:{...village('beita'),latitude:32,longitude:35}};
+      if(path.includes('/landmarks?limit=100'))return pageOf(path,900);
+      if(path.includes('/facilities?limit=100'))return pageOf(path,50);
+      return auxiliary(path);}}).village('beita');
+    await flush();await flush();
+    const mapCalls=()=>calls.filter(p=>/\/(landmarks|facilities)\?limit=100/.test(p));
+    assert.deepEqual(mapCalls(),['/villages/beita/landmarks?limit=100&page=1','/villages/beita/facilities?limit=100&page=1']);
+    for(let i=0;i<6;i++){const b=r.node('mapLoadMore');if(!r.node('villageMapMore').innerHTML.includes('mapLoadMore'))break;await b.onclick();await flush();}
+    assert.equal(mapCalls().filter(p=>p.includes('landmarks')).length,5,'capped at five pages');
+    assert.equal(mapCalls().filter(p=>p.includes('facilities')).length,1,'no request for a kind without more pages');
+    assert.match(r.node('villageMapMore').innerHTML,/الحد الأعلى/);
   } finally {scope.dispose();}
 });

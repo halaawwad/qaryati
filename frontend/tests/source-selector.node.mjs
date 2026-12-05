@@ -71,3 +71,13 @@ test('management mutation opt-out prevents even a definitive 401 automatic repla
   const api=createApi(async()=>{writes++;throw new ApiError(401);},{current:()=>({id:'session',accessToken:'synthetic'}),refresh:async()=>{refreshes++;}});
   await assert.rejects(api('/sources',{method:'POST',body:{},retryAuth:false}),{status:401});assert.equal(writes,1);assert.equal(refreshes,0);
 });
+
+test('the blank source option follows the interface language (the select is excluded from page translation)', async t2 => {
+  const { applyLang } = await import('../js/i18n.js');
+  const doc = { documentElement: {} };
+  t2.after(() => applyLang(doc, 'ar'));
+  assert.match(sourceSelectorMarkup('sourceId', 'Source', null, true), /<option value="">اختيار مصدر<\/option>/);
+  applyLang(doc, 'en');
+  assert.match(sourceSelectorMarkup('sourceId', 'Source', null, true), /<option value="">Choose a source<\/option>/);
+  assert.match(sourceSelectorMarkup('sourceId', 'Source', null), /<option value="">No source<\/option>/);
+});

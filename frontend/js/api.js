@@ -37,9 +37,43 @@ export function createTransport(base, { fetchImpl = globalThis.fetch, timeoutMs 
   };
 }
 
+// Public reads whose responses carry `isOwn` for a signed-in caller (backend optional authentication).
+const PERSONAL = [
+  /^\/(villages|sources)(\?|$)/,
+  /^\/villages\/[^/?]+(\?|$)/,
+  /^\/villages\/[^/?]+\/(events|landmarks|heritage|economy|facilities|population-records)(\?|$)/,
+  /^\/(events|landmarks|heritage|economy|facilities|population-records|sources)\/[^/?]+(\?|$)/,
+];
+export const isPersonalPath = path => PERSONAL.some(pattern => pattern.test(path));
+// Reads the backend serves only behind strict authentication (change requests, users, geo candidates).
+const PROTECTED_READ = [
+  /^\/change-requests(\/[^/?]+)?(\?|$)/,
+  /^\/users(\/[^/?]+)?(\?|$)/,
+  /^\/villages\/[^/?]+\/geo-candidates(\?|$)/,
+];
+export const isProtectedRead = path => PROTECTED_READ.some(pattern => pattern.test(path));
+// Reads the expiry only to decide whether to refresh first; the server alone verifies tokens.
+export function tokenExpiresSoon(token, now = Date.now(), marginMs = 30000) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return !Number.isFinite(payload.exp) || payload.exp * 1000 <= now + marginMs;
+  } catch { return true; }
+}
+
 export function createApi(transport, session) {
   return async function api(path, options = {}) {
-    const auth = options.auth ?? (options.method && options.method !== 'GET' && !path.startsWith('/auth/'));
+    const read = !options.method || options.method === 'GET';
+    // Optional authentication never answers 401, so an expired token would silently lose ownership:
+    // refresh first, and if that fails read anonymously (ownership absent, the UI fails closed).
+    if (read && options.auth === undefined && options.personal !== false && isPersonalPath(path)) {
+      let s = session.current();
+      if (s?.accessToken && s.phase === 'ready' && tokenExpiresSoon(s.accessToken)) {
+        try { await session.refresh(s); } catch { if (options.signal?.aborted) throw cancelled(); }
+        s = session.current();
+      }
+      return transport(path, { ...options, token: s?.accessToken && s.phase === 'ready' ? s.accessToken : undefined });
+    }
+    const auth = options.auth ?? (read ? isProtectedRead(path) : !path.startsWith('/auth/'));
     const before = auth ? session.current() : null;
     if (auth && !before?.accessToken) throw new ApiError(401);
     try { return await transport(path, { ...options, token: auth ? before.accessToken : undefined }); }

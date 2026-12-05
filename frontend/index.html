@@ -17,7 +17,8 @@
         <span class="brand__mark" aria-hidden="true"></span>
         <span class="brand__name">قريتي</span>
       </a>
-      <nav class="nav" id="nav"></nav>
+      <nav class="nav" id="nav" aria-label="التنقل الرئيسي"></nav>
+      <div class="prefs"><button type="button" class="prefs__btn" id="langToggle" lang="en">English</button><button type="button" class="prefs__btn" id="themeToggle" aria-pressed="false">الوضع الداكن</button></div>
     </div>
     <div class="tatreez" aria-hidden="true"></div>
   </header>
@@ -33,8 +34,8 @@
       </div>
       <div class="footer__meta">
         <p>البيانات من PCBS وARIJ وUNESCO وOpenStreetMap.</p>
-        <p>الصور من <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a>.</p>
-        <p class="footer__api">الواجهة متصلة بـ <code id="apiBase"></code></p>
+        <p><span>الصور من</span> <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a> <span>— صور توضيحية عامة</span>.</p>
+        <p class="footer__api"><span>الواجهة متصلة بـ</span> <code id="apiBase"></code></p>
       </div>
     </div>
   </footer>

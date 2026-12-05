@@ -1,3 +1,10 @@
+import { createContentPages } from './content-pages.js';
+import { createPopulationPages } from './population-pages.js';
+import { createReviewPages } from './review-pages.js';
+import { createGeoPages } from './geo-pages.js';
+import { createAdminPages } from './admin-pages.js';
+import { createNamesPages } from './names-pages.js';
+import { createMyRecordsPages } from './my-records-pages.js';
 import { createScope, parseRoute } from './lifecycle.js';
 import { createPages } from './pages.js';
 import { createAuthPages } from './auth-pages.js';
@@ -14,7 +21,9 @@ export function createRouter({ host, request, session, onNavigate }) {
     const root = host.ownerDocument.createElement('div');
     host.replaceChildren(root);
     const options = { root, scope: active, request, session, reload: navigate };
-    const pages = { ...createPages(options), ...createAuthPages(options), ...createManagementPages(options) };
+    const pages = { ...createPages(options), ...createAuthPages(options), ...createManagementPages(options), ...createContentPages(options), ...createPopulationPages(options), ...createReviewPages(options), ...createGeoPages(options), ...createAdminPages(options), ...createNamesPages(options), ...createMyRecordsPages(options) };
+    pages['change-requests'] = pages.changeRequests;
+    pages['my-records'] = pages.myRecords;
     const route = parseRoute(location.hash);
     onNavigate(); window.scrollTo(0, 0); host.focus({ preventScroll: true });
     try {

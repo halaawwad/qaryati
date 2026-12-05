@@ -1,7 +1,10 @@
+import { contentHref } from './content-pages.js';
 import { mutationGate } from './management-actions.js';
 import { createSourceResolver } from './source-resolver.js';
 import { pagedPanel, loadPanel, sourceReference } from './public-data.js';
 import { renderGrowth, renderPopulation } from './population-view.js';
+import { renderCoverage } from './coverage-view.js';
+import { mountMap } from './map-view.js';
 import { installImageFallback } from './image-fallback.js';
 import { PHOTOS, img, statusBadge, photoFor, MODULES, L } from './presentation.js';
 import { esc, num, errorBox, toast } from './render.js';
@@ -9,9 +12,13 @@ import { canReview, canContribute, canModerate, canManageVillage } from './permi
 import { bindForm } from './forms.js';
 import { latestOnly } from './lifecycle.js';
 import { isCancelled } from './errors.js';
+import { tr, isEnglish } from './i18n.js';
+
+// Stored names: English field in English mode when present, otherwise the stored Arabic name.
+const gov = g => (isEnglish() && g?.nameEn) || g?.nameAr || '';
 
 export function createPages({ root: $app, scope, request, session, reload }) {
-  const pendingReviews = new Set();
+  const pendingReviews = new Set(), lockedReviews = new Set();
   let villageGate;
   const detailRequests = latestOnly();
   if ($app) { installImageFallback($app, scope); createSourceResolver({ root: $app, scope, request }); }
@@ -72,7 +79,7 @@ async function pageHome() {
     count('verifiedCount', '/villages?limit=1&verificationStatus=VERIFIED', r => r.meta.total),
     count('govCount', '/governorates', r => r.data.length),
     loadPanel(document.getElementById('featured'), scope, () => api('/villages?limit=8&sort=nameAr&order=asc'), r => r.data.length ? r.data.map(villageCard).join('') : '<p>لا توجد قرى مسجّلة.</p>'),
-    loadPanel(document.getElementById('govs'), scope, () => api('/governorates'), r => r.data.map(g => `<a class="chip" href="#/villages?governorateId=${esc(g.id)}">${esc(g.nameAr)}${g.villagesCount != null ? ` · ${num(g.villagesCount)}` : ''}</a>`).join('') || '<p>لا توجد محافظات.</p>')
+    loadPanel(document.getElementById('govs'), scope, () => api('/governorates'), r => r.data.map(g => `<a class="chip" href="#/villages?governorateId=${esc(g.id)}"><span data-user-content>${esc(gov(g))}</span>${g.villagesCount != null ? ` · ${num(g.villagesCount)}` : ''}</a>`).join('') || '<p>لا توجد محافظات.</p>')
   ]);
 }
 
@@ -82,7 +89,7 @@ function villageCard(v) {
     <div class="card__body">
       <span class="muted">صورة توضيحية عامة، وليست توثيقاً للقرية</span><span class="card__title">${esc(v.nameAr)}</span>
       ${v.nameEn ? `<span class="card__en">${esc(v.nameEn)}</span>` : ''}
-      <span class="muted">${esc(v.governorate?.nameAr || '')}</span>
+      <span class="muted" data-user-content>${esc(gov(v.governorate))}</span>
       <span>${statusBadge(v.verificationStatus)}</span>
     </div></a>`;
 }
@@ -100,7 +107,7 @@ async function pageVillages(params) {
           <option value="elevationM:desc">الأعلى ارتفاعاً</option><option value="createdAt:desc">الأحدث إضافة</option>
         </select>
       </form>
-      <div id="filterError"></div><div class="grid" id="list"><div class="loading">جارٍ التحميل…</div></div>
+      <div id="filterError"></div><details class="panel map-panel" id="directoryMapPanel"><summary>عرض قرى هذه الصفحة على الخريطة</summary><div id="directoryMap"></div></details><div class="grid" id="list"><div class="loading">جارٍ التحميل…</div></div>
       <div class="pager" id="pager"></div>
     </div></section>`;
   const form = document.getElementById('filters');
@@ -118,7 +125,7 @@ async function pageVillages(params) {
   let timer; scope.cleanup(() => clearTimeout(timer)); form.search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => go(), 450); }, { signal: scope.signal });
 
   const loadGovernorates = () => api('/governorates').then((g) => {
-    form.governorateId.insertAdjacentHTML('beforeend', g.data.map((x) => `<option value="${esc(x.id)}">${esc(x.nameAr)}</option>`).join(''));
+    form.governorateId.insertAdjacentHTML('beforeend', g.data.map((x) => `<option value="${esc(x.id)}">${esc(gov(x))}</option>`).join(''));
     if (!governorateTouched) form.governorateId.value = q.governorateId;
   }).catch(e => { if (scope.active()) { const box = document.getElementById('filterError'); box.innerHTML = errorBox(e) + '<button class="btn btn--ghost btn--sm" type="button" data-retry>إعادة تحميل المحافظات</button>'; box.onclick = () => { box.innerHTML = ''; loadGovernorates(); }; } });
   loadGovernorates();
@@ -129,6 +136,11 @@ async function pageVillages(params) {
     const res = await api('/villages?' + p);
     document.getElementById('count').textContent = `${num(res.meta.total)} قرية`;
     document.getElementById('list').innerHTML = res.data.length ? res.data.map(villageCard).join('') : '<p class="empty">ما في قرى بهذا البحث.</p>';
+    const mapPanel = document.getElementById('directoryMapPanel');
+    // The map shows exactly the current result page; pagination stays explicit.
+    mapPanel?.addEventListener('toggle', () => { if (mapPanel.open && scope.active() && !mapPanel.dataset.loaded) { mapPanel.dataset.loaded = '1';
+      mountMap({ container: document.getElementById('directoryMap'), scope, title: tr('خريطة قرى هذه الصفحة', 'Map of the villages on this page'), note: tr(`تعرض الخريطة قرى الصفحة ${num(res.meta.page)} من ${num(res.meta.totalPages)} فقط (${num(res.data.length)} من ${num(res.meta.total)}).`, `The map shows only the villages of page ${num(res.meta.page)} of ${num(res.meta.totalPages)} (${num(res.data.length)} of ${num(res.meta.total)}).`),
+        points: res.data.map(x => ({ latitude: x.latitude, longitude: x.longitude, label: x.nameAr, detail: gov(x.governorate), href: '#/village/' + encodeURIComponent(x.slug), kind: 'village' })) }); } }, { signal: scope.signal });
     document.getElementById('pager').innerHTML = res.meta.totalPages > 1 ? `
       <button class="btn btn--ghost btn--sm" ${res.meta.hasPrevPage ? '' : 'disabled'} data-page="${res.meta.page - 1}">السابق</button>
       <span>صفحة ${num(res.meta.page)} من ${num(res.meta.totalPages)}</span>
@@ -153,31 +165,33 @@ async function pageVillage(slug) {
   $app.innerHTML = `
     <section class="vhero">${img(photoFor(v.slug), 2000)}
       <div class="wrap vhero__body">
-        <p class="kicker" style="color:#f0c9a8">${esc(v.governorate?.nameAr || '')}</p>
+        <p class="kicker" style="color:#f0c9a8" data-user-content>${esc(gov(v.governorate))}</p>
         <h1>${esc(v.nameAr)}</h1><p>صورة توضيحية عامة، وليست توثيقاً للقرية</p>
         ${v.nameEn ? `<span class="vhero__en">${esc(v.nameEn)}</span>` : ''}
-        <div style="margin-top:10px">${statusBadge(v.verificationStatus)}</div>${canManageVillage(session.user(),v) ? `<a class="btn" href="#/village/${encodeURIComponent(v.slug)}/edit">إدارة القرية</a>` : ''}${canContribute(session.user()) ? `<a class="btn btn--ghost" href="#/village/${encodeURIComponent(v.slug)}/names">إدارة الأسماء</a>` : ''}
+        <div style="margin-top:10px">${statusBadge(v.verificationStatus)}</div>${canManageVillage(session.user(),v) ? `<a class="btn" href="#/village/${encodeURIComponent(v.slug)}/edit">إدارة القرية</a>` : ''}${canContribute(session.user()) ? `<a class="btn btn--ghost" href="#/village/${encodeURIComponent(v.slug)}/names">إدارة الأسماء</a>` : ''}${canReview(session.user()) ? `<a class="btn btn--ghost" href="#/village/${encodeURIComponent(v.slug)}/geo">مراجعة الموقع الجغرافي</a>` : ''}
       </div>
     </section>
     <div class="wrap section" style="padding-top:32px">
       <div class="layout">
         <div>
           ${v.historicalOverview || v.nameOrigin || v.locationDescription ? `<div class="panel"><h2>عن القرية</h2>
-            ${v.historicalOverview ? `<p>${esc(v.historicalOverview)}</p>` : ''}
-            ${v.locationDescription ? `<p><strong>الموقع:</strong> ${esc(v.locationDescription)}</p>` : ''}
-            ${v.nameOrigin ? `<p><strong>أصل الاسم:</strong> ${esc(v.nameOrigin)}${v.nameOriginSource ? ` ${sourceReference(v.nameOriginSource)}` : ''}</p>` : ''}
+            ${v.historicalOverview ? `<p data-user-content>${esc(v.historicalOverview)}</p>` : ''}
+            ${v.locationDescription ? `<p><strong>الموقع:</strong> <span data-user-content>${esc(v.locationDescription)}</span></p>` : ''}
+            ${v.nameOrigin ? `<p><strong>أصل الاسم:</strong> <span data-user-content>${esc(v.nameOrigin)}</span>${v.nameOriginSource ? ` ${sourceReference(v.nameOriginSource)}` : ''}</p>` : ''}
           </div>` : ''}
+          <div class="panel" id="mapPanel"><h2>الخريطة</h2><div id="villageMap"><p role="status">جارٍ تحميل الخريطة…</p></div></div>
+          <div class="panel" id="coveragePanel"><h2>اكتمال البيانات</h2><div id="coverageBody"></div></div>
           <div class="panel" id="population"><h2>السكان عبر السنين</h2><div class="loading" style="padding:24px">…</div></div>
           <div class="panel"><h2>الأرض وما عليها</h2>
             <div class="tabs" id="tabs" role="tablist" aria-label="أقسام القرية">${MODULES.map((m, i) => `<button type="button" role="tab" id="tab-${m.key}" aria-controls="tabBody" aria-selected="${!i}" tabindex="${i ? -1 : 0}" data-tab="${m.key}" class="${i ? '' : 'is-active'}">${m.title}</button>`).join('')}</div>
-            <div id="tabBody" role="tabpanel" tabindex="0"></div>
+            <div id="contentCreate"></div><div id="tabBody" role="tabpanel" tabindex="0"></div><div id="tabReviewMsg" role="status"></div><div id="tabRecovery"></div>
           </div>
           <div class="panel"><h2>الأسماء البديلة</h2><div id="names"></div></div>
         </div>
         <aside class="aside">
           <div class="panel"><h2>بطاقة القرية</h2>
             <dl class="facts">
-              <div><dt>المحافظة</dt><dd>${esc(v.governorate?.nameAr || '—')}</dd></div>
+              <div><dt>المحافظة</dt><dd>${esc(gov(v.governorate) || '—')}</dd></div>
               <div><dt>الهيئة المحلية</dt><dd>${v.localAuthority ? `${esc(v.localAuthority.nameAr)} <span class="muted">(${esc(L(v.localAuthority.type))})</span>` : '—'}</dd></div>
               <div><dt>رمز PCBS</dt><dd>${esc(v.pcbsCode ?? '—')}</dd></div>
               <div><dt>الارتفاع</dt><dd>${v.elevationM != null ? num(v.elevationM) + ' م' : '—'}</dd></div>
@@ -223,6 +237,7 @@ async function pageVillage(slug) {
     });
     const m = MODULES.find(x => x.key === key);
     if (!m) return;
+    document.getElementById('contentCreate').innerHTML = (routeParams.get('contentSaved') === '1' ? '<p role="status">تم حفظ الإجراء. القائمة أدناه تعرض البيانات الحالية.</p>' : '') + (canContribute(session.user()) ? `<a class="btn" href="${esc(contentHref(v.slug,key,'new',routeParams))}">إضافة سجل — ${esc(m.title)}</a>` : '');
     const body = document.getElementById('tabBody');
     body.setAttribute('aria-labelledby', 'tab-' + key);
     const panel = pagedPanel({ box: body, scope, request: api, path: `/villages/${v.id}/${key}`,
@@ -231,13 +246,14 @@ async function pageVillage(slug) {
       onPage: page => { tabPages[key] = page; savePage('contentPage', page); },
       render: rows => {
       return rows.length ? `<div class="items">${rows.map((x) => `<div class="item">
-          <span class="item__title">${esc(m.name(x))}</span>
+          <a class="item__title" href="${esc(contentHref(v.slug,key,x.id,routeParams))}">${esc(m.name(x))}</a>
           <span class="item__meta"><span class="badge">${esc(L(m.type(x)))}</span>${statusBadge(x.verificationStatus)}${m.extra ? `<span>${esc(m.extra(x))}</span>` : ''}</span>
           ${sourceReference(x.sourceId)}
-          ${x.description ? `<span class="muted">${esc(x.description)}</span>` : ''}
-          ${canReview(session.user()) && x.verificationStatus !== 'VERIFIED' ? `<span class="item__actions">
-            <button class="btn btn--ok btn--sm" ${pendingReviews.has(`${key}/${x.id}`) ? 'disabled' : ''} data-review="${key}/${esc(x.id)}" data-act="verify" data-version="${x.version}" data-field="version">توثيق</button>
-            <button class="btn btn--bad btn--sm" ${pendingReviews.has(`${key}/${x.id}`) ? 'disabled' : ''} data-review="${key}/${esc(x.id)}" data-act="reject" data-version="${x.version}" data-field="version">رفض</button></span>` : ''}
+          ${x.description ? `<span class="muted" data-user-content>${esc(x.description)}</span>` : ''}
+          ${lockedReviews.has(`${key}/${x.id}`) ? `<span class="item__actions"><span class="error">${tr('تعذّر تأكيد النتيجة أو تغيّر السجل. أعيدي تحميل البيانات قبل أي إجراء.', 'The outcome could not be confirmed or the record changed. Reload the data before any action.')}</span></span>` : ''}
+          ${canReview(session.user()) && !lockedReviews.has(`${key}/${x.id}`) && Number.isSafeInteger(x.version) && x.version > 0 && x.version <= 2147483646 ? `<span class="item__actions">
+            ${x.verificationStatus !== 'VERIFIED' ? `<button class="btn btn--ok btn--sm" ${pendingReviews.has(`${key}/${x.id}`) ? 'disabled' : ''} data-review="${key}/${esc(x.id)}" data-act="verify" data-version="${x.version}" data-field="version">توثيق</button>` : ''}
+            ${x.verificationStatus !== 'REJECTED' ? `<button class="btn btn--bad btn--sm" ${pendingReviews.has(`${key}/${x.id}`) ? 'disabled' : ''} data-review="${key}/${esc(x.id)}" data-act="reject" data-version="${x.version}" data-field="version">رفض</button>` : ''}</span>` : ''}
         </div>`).join('')}</div>` : '<p class="empty">لا توجد سجلات لهذا القسم.</p>';
       }
     });
@@ -252,6 +268,8 @@ async function pageVillage(slug) {
   }, { signal: scope.signal });
   showTab(MODULES.some(m => m.key === routeParams.get('tab')) ? routeParams.get('tab') : MODULES[0].key);
 
+  loadVillageMap(v);
+  loadPanel(document.getElementById('coverageBody'), scope, () => api(`/villages/${encodeURIComponent(v.id)}/coverage`), r => renderCoverage(r.data, { slug: v.slug, canAdd: canContribute(session.user()), canEditVillage: canManageVillage(session.user(), v) }));
   loadPanel(document.getElementById('statsBody'), scope, () => api(`/villages/${v.id}/statistics`), r => {
     const s = r.data;
     const top = (g) => g.byType.filter((t) => t.count).map((t) => `${L(t.type)} ${num(t.count)}`).join('، ') || '—';
@@ -259,17 +277,72 @@ async function pageVillage(slug) {
       <div><dt>المرافق</dt><dd>${num(s.facilities.total)}</dd></div><div><dt>الأنواع</dt><dd>${esc(top(s.facilities))}</dd></div></dl>`;
   });
 
-  loadPanel(document.getElementById('nearby'), scope, () => api(`/villages/${encodeURIComponent(v.slug)}/nearby`), r => r.data.length ? '<h3>العلاقات المسجّلة</h3>' + r.data.map(n => `<p>${n.village ? `<a href="#/village/${encodeURIComponent(n.village.slug)}">${esc(n.village.nameAr)}</a>` : esc(n.placeName ?? 'مكان غير متاح')} · ${esc(n.relation)} · ${esc(n.placeType)} · ${n.distanceKm == null ? 'المسافة غير متاحة' : num(n.distanceKm) + ' كم'}</p>`).join('') : '<p>لا توجد علاقات قرب مسجّلة.</p>');
-  if (hasCoords) loadPanel(document.getElementById('nearbyRadius'), scope, () => api(`/villages/${encodeURIComponent(v.slug)}/nearby?radiusKm=15`), r => r.data.length ? '<h3>ضمن 15 كم حسب الإحداثيات</h3>' + r.data.map(n => `<p><a href="#/village/${encodeURIComponent(n.slug)}">${esc(n.nameAr)}</a> · ${num(n.distanceKm)} كم</p>`).join('') : '<p>لا توجد قرى ضمن 15 كم.</p>');
+  loadPanel(document.getElementById('nearby'), scope, () => api(`/villages/${encodeURIComponent(v.slug)}/nearby`), r => r.data.length ? '<h3>العلاقات المسجّلة</h3>' + r.data.map(n => `<p>${n.village ? `<a href="#/village/${encodeURIComponent(n.village.slug)}" data-user-content>${esc(n.village.nameAr)}</a>` : esc(n.placeName ?? tr('مكان غير متاح', 'Place unavailable'))} · ${esc(n.relation)} · ${esc(n.placeType)} · ${n.distanceKm == null ? tr('المسافة غير متاحة', 'Distance unavailable') : num(n.distanceKm) + tr(' كم', ' km')}</p>`).join('') : '<p>لا توجد علاقات قرب مسجّلة.</p>');
+  if (hasCoords) loadPanel(document.getElementById('nearbyRadius'), scope, () => api(`/villages/${encodeURIComponent(v.slug)}/nearby?radiusKm=15`), r => r.data.length ? '<h3>ضمن 15 كم حسب الإحداثيات</h3>' + r.data.map(n => `<p><a href="#/village/${encodeURIComponent(n.slug)}" data-user-content>${esc(n.nameAr)}</a> · ${num(n.distanceKm)} ${tr('كم', 'km')}</p>`).join('') : '<p>لا توجد قرى ضمن 15 كم.</p>');
 
   $app.onclick = reviewHandler(reload);
   scope.cleanup(() => { $app.onclick = null; });
 }
 
+async function loadVillageMap(v) {
+  const box = document.getElementById('villageMap');
+  // Landmarks and facilities are paged (100 per request, the API maximum). Further pages load
+  // only on an explicit click, up to MAP_MAX_PAGES per kind, so the map never fans out unbounded.
+  const MAP_LIMIT = 100, MAP_MAX_PAGES = 5;
+  const page = path => api(path).catch(error => { if (isCancelled(error)) throw error; return { error }; });
+  const kinds = {
+    landmarks: { label: tr('المعالم', 'Landmarks'), rows: [], meta: null, error: null, point: x => ({ latitude: x.latitude, longitude: x.longitude, label: x.nameAr || x.nameEn, detail: tr('معلم', 'Landmark') + ' · ' + L(x.landmarkType), href: contentHref(v.slug, 'landmarks', x.id), kind: 'landmark' }) },
+    facilities: { label: tr('المرافق', 'Facilities'), rows: [], meta: null, error: null, point: x => ({ latitude: x.latitude, longitude: x.longitude, label: x.name, detail: tr('مرفق', 'Facility') + ' · ' + L(x.facilityType), href: contentHref(v.slug, 'facilities', x.id), kind: 'facility' }) },
+  };
+  let near = { data: [] }, map = null, loading = false;
+  const fetchKind = async (key, n) => {
+    const r = await page(`/villages/${v.id}/${key}?limit=${MAP_LIMIT}&page=${n}`);
+    if (r.error) kinds[key].error = r.error; else { kinds[key].error = null; kinds[key].rows.push(...r.data); kinds[key].meta = r.meta; }
+  };
+  const more = key => { const k = kinds[key]; return !k.error && k.meta?.hasNextPage && k.meta.page < MAP_MAX_PAGES; };
+  const notes = () => {
+    const out = [];
+    for (const k of Object.values(kinds)) {
+      if (k.error) out.push(tr(`تعذّر تحميل ${k.label}.`, `${k.label} could not be loaded.`));
+      else if (k.meta && k.meta.total > k.rows.length) out.push(tr(`${k.label}: تعرض الخريطة ${num(k.rows.length)} من ${num(k.meta.total)}.`, `${k.label}: the map shows ${num(k.rows.length)} of ${num(k.meta.total)}.`));
+    }
+    if (near.error) out.push(tr('تعذّر تحميل القرى القريبة.', 'Nearby villages could not be loaded.'));
+    return out.join(' ');
+  };
+  const points = () => [{ latitude: v.latitude, longitude: v.longitude, label: v.nameAr, detail: tr('موقع القرية', 'Village location'), kind: 'village' },
+    ...kinds.landmarks.rows.map(kinds.landmarks.point), ...kinds.facilities.rows.map(kinds.facilities.point),
+    ...(near.data ?? []).map(x => ({ latitude: x.latitude, longitude: x.longitude, label: x.nameAr, detail: x.distanceKm != null ? tr(`قرية قريبة · ${num(x.distanceKm)} كم`, `Nearby village · ${num(x.distanceKm)} km`) : tr('قرية قريبة', 'Nearby village'), href: '#/village/' + encodeURIComponent(x.slug), kind: 'village-near' }))];
+  const paintMore = () => {
+    const slot = document.getElementById('villageMapMore'); if (!slot) return;
+    const left = Object.keys(kinds).filter(more);
+    const capped = Object.values(kinds).some(k => k.meta?.hasNextPage && k.meta.page >= MAP_MAX_PAGES);
+    slot.innerHTML = (left.length ? `<button type="button" class="btn btn--ghost btn--sm" id="mapLoadMore" ${loading ? 'disabled' : ''}>${tr('تحميل المزيد من النقاط', 'Load more points')}</button>` : '')
+      + (capped ? `<p class="muted">${tr('بلغت الخريطة الحد الأعلى للنقاط؛ القائمة الكاملة في تبويبي المعالم والمرافق.', 'The map reached its point limit; the full lists are in the Landmarks and Facilities tabs.')}</p>` : '');
+    const button = document.getElementById('mapLoadMore');
+    if (button) button.onclick = async () => {
+      if (loading || !scope.active()) return;
+      loading = true; paintMore();
+      try { await Promise.all(left.map(key => fetchKind(key, kinds[key].meta.page + 1))); }
+      catch (error) { if (isCancelled(error)) return; }
+      finally { loading = false; }
+      if (!scope.active()) return;
+      map?.setPoints(points(), notes()); paintMore();
+    };
+  };
+  try {
+    [, , near] = await Promise.all([fetchKind('landmarks', 1), fetchKind('facilities', 1),
+      v.latitude != null && v.longitude != null ? page(`/villages/${encodeURIComponent(v.slug)}/nearby?radiusKm=15`) : Promise.resolve({ data: [] })]);
+    if (!scope.active()) return;
+    box.innerHTML = '<div id="villageMapView"></div><div id="villageMapMore"></div>';
+    map = mountMap({ container: document.getElementById('villageMapView') ?? box, scope, title: tr('خريطة ', 'Map of ') + v.nameAr, points: points(), note: notes() });
+    paintMore();
+  } catch (error) { if (scope.active() && !isCancelled(error)) box.innerHTML = errorBox(error); }
+}
+
 function renderNames(v) {
   const box = document.getElementById('names');
   const names = v.names || [];
-  box.innerHTML = (names.length ? `<dl class="facts">${names.map((n) => `<div><dt>${esc(L(n.nameType))}${n.periodFrom != null || n.periodTo != null ? ` <span class="muted">(${esc(n.periodFrom ?? '')}–${esc(n.periodTo ?? '')})</span>` : ''}</dt><dd>${esc(n.name)} · ${sourceReference(n.source)}</dd></div>`).join('')}</dl>` : '<p class="empty">لا توجد أسماء بديلة مسجّلة.</p>')
+  box.innerHTML = (names.length ? `<dl class="facts">${names.map((n) => `<div><dt>${esc(L(n.nameType))}${n.periodFrom != null || n.periodTo != null ? ` <span class="muted">(${esc(n.periodFrom ?? '')}–${esc(n.periodTo ?? '')})</span>` : ''}</dt><dd>${esc(n.name)} ${n.verificationStatus ? statusBadge(n.verificationStatus) : ''} · ${sourceReference(n.source)}${canContribute(session.user()) ? ` · <a href="#/village/${encodeURIComponent(v.slug)}/name/${encodeURIComponent(n.id)}">إدارة</a>` : ''}</dd></div>`).join('')}</dl>` : '<p class="empty">لا توجد أسماء بديلة مسجّلة.</p>')
     + (canContribute(session.user()) ? `<form class="form" id="nameForm" style="margin-top:16px">
         <div class="form-row">
           <div class="field"><label for="nm">اسم بديل</label><input class="input" id="nm" name="name" required maxlength="200"></div>
@@ -288,7 +361,7 @@ function renderNames(v) {
 
 function loadPopulation(v) {
   const box = document.getElementById('population');
-  box.innerHTML = '<h2>السكان عبر السنين</h2><div id="growth"></div><h3>جميع سجلات السكان</h3><div id="populationRecords"></div>';
+  box.innerHTML = '<h2>السكان عبر السنين</h2>' + (canContribute(session.user()) ? `<a class="btn btn--sm" href="#/village/${encodeURIComponent(v.slug)}/population/new">إضافة سجل سكان</a>` : '') + '<div id="growth"></div><h3>جميع سجلات السكان</h3><div id="populationRecords"></div>';
   loadPanel(document.getElementById('growth'), scope, () => api(`/villages/${v.id}/population-growth`), r => renderGrowth(r.data));
   pagedPanel({ box: document.getElementById('populationRecords'), scope, request: api,
     path: `/villages/${v.id}/population-records?includeAll=true&sort=referenceYear&order=asc`, render: renderPopulation,
@@ -312,18 +385,31 @@ function reviewHandler(after) {
       }
       return;
     }
+    // Same rules as the management gates: one write per row, a fresh read after success, and a
+    // conflict or ambiguous outcome locks the row and asks for an explicit reload (never a replay).
+    if (lockedReviews.has(entity) || !canReview(session.user())) return;
     pendingReviews.add(entity);
     const actions = () => [...document.querySelectorAll('[data-review]')].filter(button => button.dataset.review === entity);
     actions().forEach(button => { button.disabled = true; });
+    const identity = session.current?.()?.id ?? session.user()?.id;
+    let applied = false;
     try {
-      await api(`/${b.dataset.review}/${b.dataset.act}`, { method: 'POST', body: { [b.dataset.field]: Number(b.dataset.version) } });
-      toast(b.dataset.act === 'verify' ? 'تم التوثيق' : 'تم الرفض');
-    } catch (err) { if (!scope.active() || isCancelled(err)) return; toast(err.status === 409 ? 'تغيّر السجل في الأثناء، أعيدي المحاولة' : err.message); }
-    finally {
+      await api(`/${entity}/${b.dataset.act}`, { method: 'POST', retryAuth: false, body: { [b.dataset.field]: Number(b.dataset.version) } });
+      applied = true;
+    } catch (err) {
+      if (!scope.active() || isCancelled(err)) return;
+      const ambiguous = !err.status || err.status >= 500 || err.status === 408 || err.status === 409 || err.code === 'TIMEOUT';
+      document.getElementById('tabReviewMsg').innerHTML = errorBox(err);
+      if (ambiguous) {
+        lockedReviews.add(entity);
+        document.getElementById('tabRecovery').innerHTML = `<p>${tr('قد يكون الإجراء نُفّذ أو تغيّر السجل. لن نعيد الإرسال تلقائياً؛ أعيدي تحميل البيانات للتحقق.', 'The action may have been applied or the record changed. Nothing is resent automatically; reload the data to check.')}</p><button type="button" class="btn" id="tabFreshRead">${tr('إعادة تحميل البيانات', 'Reload data')}</button>`;
+        document.getElementById('tabFreshRead').onclick = () => { if (scope.active() && identity === (session.current?.()?.id ?? session.user()?.id)) after(); };
+      }
+    } finally {
       pendingReviews.delete(entity);
-      actions().forEach(button => { button.disabled = false; });
+      if (!lockedReviews.has(entity)) actions().forEach(button => { button.disabled = false; });
     }
-    if (scope.active()) after();
+    if (applied && scope.active()) { toast(b.dataset.act === 'verify' ? tr('تم التوثيق', 'Verified') : tr('تم الرفض', 'Rejected')); after(); }
   };
 }
 

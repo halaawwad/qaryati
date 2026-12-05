@@ -72,7 +72,11 @@ test('management routes resolve without changing public village route',()=>{
 });
 test('ownership is never inferred and rejected source editing stays fail-closed',()=>{
   assert.equal(canEdit({id:'user',role:'EDITOR'},SOURCE,'sources'),false);
-  assert.equal(canEdit({id:'user',role:'EDITOR'},{...SOURCE,createdById:'user'},'sources'),true);
+  assert.equal(canEdit({id:'user',role:'EDITOR'},{...SOURCE,createdById:'user'},'sources'),false,'a creator id is never trusted as ownership');
+  assert.equal(canEdit({id:'user',role:'EDITOR'},{...SOURCE,isOwn:true},'sources'),true);
+  assert.equal(canEdit({id:'user',role:'EDITOR'},{...SOURCE,isOwn:'true'},'sources'),false);
+  assert.equal(canEdit({id:'user',role:'EDITOR'},{...SOURCE,isOwn:true,verificationStatus:'VERIFIED'},'sources'),false);
+  assert.equal(canEdit({id:'user',role:'EDITOR'},{...VILLAGE,isOwn:true,verificationStatus:'REJECTED'},'villages'),false);
   assert.equal(canEdit({role:'ADMIN'},{...SOURCE,verificationStatus:'REJECTED'},'sources'),false);
   assert.equal(canEdit({role:'ADMIN'},{...VILLAGE,verificationStatus:'REJECTED'},'villages'),true);
 });
@@ -112,7 +116,7 @@ test('actual village PATCH clears coordinates together and omits unchanged sourc
 });
 for(const kind of ['source','village'])test(`${kind} editor cannot infer ownership from DTO`,async t=>{
   const f=fixture(t,{role:'EDITOR'});await (kind==='source'?f.pages.sourceEdit(ID):f.pages.villageEdit('beita'));
-  assert.equal(f.nodes.has('manageForm'),false);assert.match(f.root.innerHTML,/التعديل غير متاح/);assert.doesNotMatch(f.root.innerHTML,/ملكية|طلب تغيير/);assert.ok(!f.calls.some(c=>c.method));
+  assert.equal(f.nodes.has('manageForm'),false);assert.match(f.root.innerHTML,/التعديل غير متاح|تعذّر تأكيد ملكيتك|لا يعدّلها المحرّر/);assert.doesNotMatch(f.root.innerHTML,/ملكية|طلب تغيير/);assert.ok(!f.calls.some(c=>c.method));
 });
 test('source reviewer cannot edit rejected source',async t=>{
   const f=fixture(t,{role:'REVIEWER',request:async()=>({data:{...SOURCE,verificationStatus:'REJECTED'}})});await f.pages.sourceEdit(ID);assert.equal(f.nodes.has('manageForm'),false);
@@ -138,9 +142,9 @@ test('cancelled read and successful mutation after session replacement cannot na
   await f.pages.sourceCreate();f.fill({title:'New',sourceType:'BOOK'});f.nodes.get('manageForm').fire('submit');f.session.current=()=>({id:'replacement'});gate.resolve();await flush();assert.equal(location.hash,'');assert.match(f.nodes.get('formMsg').innerHTML,/الجلسة/);
   const another=deferred();const cancelled=fixture(t,{request:()=>another.promise});const pending=cancelled.pages.sourceDetail(ID);cancelled.scope.dispose();const html=cancelled.root.innerHTML;another.resolve({data:SOURCE});await pending;assert.equal(cancelled.root.innerHTML,html);
 });
-test('alternate names preserve supported creation fields and defer version-dependent actions',async t=>{
+test('alternate names preserve supported creation fields and link to per-name management',async t=>{
   const f=fixture(t);await f.pages.villageNames('beita');f.fill({name:'Old name',language:'ar',nameType:'HISTORICAL',periodFrom:'0',periodTo:'12',sourceId:ID});await f.submit();
-  assert.deepEqual(f.calls.at(-1).body,{name:'Old name',language:'ar',nameType:'HISTORICAL',periodFrom:0,periodTo:12,sourceId:ID});assert.match(f.calls.at(-1).path,/\/names$/);assert.match(f.root.innerHTML,/غير متاحين حالياً/);assert.ok(!f.buttons.some(b=>b.dataset.action));
+  assert.deepEqual(f.calls.at(-1).body,{name:'Old name',language:'ar',nameType:'HISTORICAL',periodFrom:0,periodTo:12,sourceId:ID});assert.match(f.calls.at(-1).path,/\/names$/);assert.match(f.root.innerHTML,/لتعديله أو مراجعته/);assert.ok(!f.buttons.some(b=>b.dataset.action));
 });
 test('admin name deletion sends no invented version and requires confirmation',async t=>{
   let approved=false;const f=fixture(t,{confirm:()=>approved,request:async()=>({data:{...VILLAGE,names:[{id:ID,name:'Old'}]}})});await f.pages.villageNames('beita');
@@ -260,4 +264,18 @@ test('fresh fetch after moderation replaces available actions and version',async
 });
 for(const status of [400,403,422]) test('definitive error '+status+' does not expose reconciliation',async t=>{
   const f=fixture(t,{request:async()=>{throw new ApiError(status);}});await f.pages.sourceCreate();f.fill({title:'Source',sourceType:'BOOK'});await f.submit();assert.equal(f.nodes.get('recovery').innerHTML,'');
+});
+for(const kind of ['source','village'])test(`${kind} editor edits own pending record (isOwn) and PATCHes with its version`,async t=>{
+  const record=kind==='source'?{...SOURCE,isOwn:true}:{...VILLAGE,verificationStatus:'PENDING',isOwn:true};
+  const f=fixture(t,{role:'EDITOR',request:async(path,o)=>{if(o?.method)return {data:{...record,version:record.version+1}};
+    if(path==='/governorates')return {data:[{id:GOV,nameAr:'Nablus'}]};if(path.endsWith('/local-authorities'))return {data:[]};return {data:record};}});
+  await (kind==='source'?f.pages.sourceEdit(ID):f.pages.villageEdit('beita'));
+  assert.equal(f.nodes.has('manageForm'),true);
+  if(kind==='source')f.fill({title:'Mine',sourceType:'BOOK',author:'Author',year:'2020'});else f.fill({...initialVillage(record),nameAr:'Mine'});
+  await f.submit();
+  const patch=f.calls.filter(c=>c.method==='PATCH');assert.equal(patch.length,1);
+  assert.equal(kind==='source'?patch[0].body.expectedVersion:patch[0].body.version,record.version);
+  const other=fixture(t,{role:'EDITOR',request:async()=>({data:{...record,isOwn:false}})});
+  await (kind==='source'?other.pages.sourceEdit(ID):other.pages.villageEdit('beita'));
+  assert.equal(other.nodes.has('manageForm'),false);assert.ok(!other.calls.some(c=>c.method));
 });

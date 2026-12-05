@@ -1,15 +1,16 @@
 import { esc, safeUrl, errorBox } from './render.js';
 import { statusBadge, L } from './presentation.js';
 import { sourceSelectorMarkup, bindSourceSelector } from './source-selector.js';
-import { canContribute, canDelete, canEdit, canModerate } from './permissions.js';
+import { canContribute, canDelete, canEdit, canModerate, editorEditNote } from './permissions.js';
 import { bindForm } from './forms.js';
 import { ApiError, isCancelled } from './errors.js';
 import { latestOnly } from './lifecycle.js';
 import { pagedPanel, sourceReference } from './public-data.js';
 import { mutationGate, actionError } from './management-actions.js';
 import { SOURCE_TYPES, sourceFields, villageFields, nameFields, fieldMarkup, payloadFor, initialVillage } from './management-fields.js';
+import { tr, t as translate } from './i18n.js';
 
-export function createManagementPages({ root, scope, request, session, reload, confirm = message => globalThis.confirm(message) }) {
+export function createManagementPages({ root, scope, request, session, reload, confirm = message => globalThis.confirm(translate(message)) }) {
   const node = id => root.querySelector('#' + id);
   const reads = latestOnly();
   const api = async (path, options = {}) => {
@@ -46,14 +47,14 @@ export function createManagementPages({ root, scope, request, session, reload, c
       };
     }});
   }
-  const editNote = '<p class="muted">التعديل غير متاح لهذا السجل من حسابك حالياً.</p>';
+  const editNote = record => `<p class="muted">${esc(editorEditNote(session.user(), record) || 'التعديل غير متاح لهذا السجل من حسابك حالياً.')}</p>`;
   const actionMarkup = (kind, record) => `${canModerate(session.user(),record,'verify') ? '<button type="button" class="btn btn--ok" data-mutation data-action="verify">توثيق</button>' : ''}${canModerate(session.user(),record,'reject') ? '<button type="button" class="btn btn--bad" data-mutation data-action="reject">رفض</button>' : ''}${canDelete(session.user()) && (kind !== 'sources' || validVersion(record)) ? '<button type="button" class="btn btn--bad" data-mutation data-action="delete">حذف</button>' : ''}`;
   function bindActions(kind, record, gate) {
     root.querySelectorAll('[data-action]').forEach(button => button.addEventListener('click', async () => {
       if (!scope.active()) return;
       const action = button.dataset.action;
       if (action === 'delete' ? !canDelete(session.user()) : !canModerate(session.user(),record,action)) return;
-      if (action === 'delete' && !confirm(`حذف ${record.title ?? record.nameAr}؟ سيختفي السجل من العرض العام.`)) return;
+      if (action === 'delete' && !confirm(tr(`حذف ${record.title ?? record.nameAr}؟ سيختفي السجل من العرض العام.`, `Delete ${record.title ?? record.nameAr}? The record will disappear from public view.`))) return;
       try {
         const applied = await gate(() => api(`/${kind}/${encodeURIComponent(record.id)}${action === 'delete' ? '' : '/' + action}`, {
           method: action === 'delete' ? 'DELETE' : 'POST',
@@ -90,7 +91,7 @@ export function createManagementPages({ root, scope, request, session, reload, c
       const url = safeUrl(record.url);
       layout(record.title, `<dl class="facts management-details">${[['نوع المصدر',L(record.sourceType)],['المؤلف',record.author],['الناشر',record.publisher],['السنة',record.year],['الاستشهاد',record.citationText],['معرّف المصدر',record.id]].map(([label,value])=>`<div><dt>${label}</dt><dd>${esc(value ?? 'غير متاح')}</dd></div>`).join('')}</dl>
         ${statusBadge(record.verificationStatus)}${url ? `<p><a href="${esc(url)}" target="_blank" rel="noopener noreferrer">زيارة المصدر الخارجي</a></p>` : '<p>الرابط الخارجي غير متاح.</p>'}
-        ${canEdit(session.user(),record,'sources') && validVersion(record) ? `<a class="btn" href="#/source/${encodeURIComponent(record.id)}/edit">تعديل المصدر</a>` : session.user()?.role === 'EDITOR' ? editNote : ''}
+        ${canEdit(session.user(),record,'sources') && validVersion(record) ? `<a class="btn" href="#/source/${encodeURIComponent(record.id)}/edit">تعديل المصدر</a>` : session.user()?.role === 'EDITOR' ? editNote(record) : ''}
         <div class="item__actions">${actionMarkup('sources',record)}</div><div id="manageMsg" role="status"></div>${recovery}`);
       bindActions('sources',record,gateFor());
     }, () => sourceDetail(id));
@@ -107,7 +108,7 @@ export function createManagementPages({ root, scope, request, session, reload, c
         if (field[0] === 'nameOriginSourceId') return sourceSelectorMarkup(field[0],field[1],record?.nameOriginSource);
         if (isVillage && ['governorateId','localAuthorityId'].includes(field[0])) return `<div class="field"><label for="field-${field[0]}">${field[1]}</label><select class="input" id="field-${field[0]}" name="${field[0]}" ${field[0]==='governorateId'?'required':''}></select></div>`;
         return fieldMarkup(field,initial[field[0]]);
-      }).join('')}<div id="referenceMsg" role="status"></div><button class="btn" type="submit" data-mutation>حفظ</button><div id="formMsg"></div></form>` : kind === 'sources' && record.verificationStatus === 'REJECTED' ? '<p>سياسة الخادم لا تسمح بالتعديل المباشر للمصدر المرفوض.</p>' : editNote}
+      }).join('')}<div id="referenceMsg" role="status"></div><button class="btn" type="submit" data-mutation>حفظ</button><div id="formMsg"></div></form>` : kind === 'sources' && record.verificationStatus === 'REJECTED' ? '<p>سياسة الخادم لا تسمح بالتعديل المباشر للمصدر المرفوض.</p>' : editNote(record)}
       ${editing ? `<div class="item__actions">${actionMarkup(kind,record)}</div>` : ''}<div id="manageMsg" role="status"></div>${recovery}`);
     const gate = gateFor(editing ? null : kind);
     if (editing) bindActions(kind,record,gate);
@@ -166,9 +167,9 @@ export function createManagementPages({ root, scope, request, session, reload, c
   async function villageNames(slug) {
     if (!canContribute(session.user())) return denied();
     return read('/villages/' + encodeURIComponent(slug), record => {
-      layout('إدارة أسماء ' + record.nameAr, `<a href="#/village/${encodeURIComponent(record.slug)}">العودة للقرية</a>
-        <p>تعديل الأسماء ومراجعتها غير متاحين حالياً.</p>
-        ${(record.names || []).map(name=>`<div class="item"><strong>${esc(name.name)}</strong><span>${esc(L(name.nameType))}</span>${sourceReference(name.source)}${canDelete(session.user())?`<button type="button" class="btn btn--bad" data-mutation data-name-delete="${esc(name.id)}">حذف ${esc(name.name)}</button>`:''}</div>`).join('') || '<p>لا توجد أسماء.</p>'}
+      layout(tr('إدارة أسماء ', 'Manage names of ') + record.nameAr, `<a href="#/village/${encodeURIComponent(record.slug)}">العودة للقرية</a>
+        <p class="muted">افتحي الاسم لتعديله أو مراجعته بحسب صلاحياتك.</p>
+        ${(record.names || []).map(name=>`<div class="item"><a class="item__title" href="#/village/${encodeURIComponent(record.slug)}/name/${encodeURIComponent(name.id)}">${esc(name.name)}</a><span>${esc(L(name.nameType))}</span>${name.verificationStatus ? statusBadge(name.verificationStatus) : ''}${sourceReference(name.source)}${canDelete(session.user())?`<button type="button" class="btn btn--bad" data-mutation data-name-delete="${esc(name.id)}">حذف ${esc(name.name)}</button>`:''}</div>`).join('') || '<p>لا توجد أسماء.</p>'}
         <h2>إضافة اسم</h2><form class="form" id="manageForm">${nameFields.map(f=>f[0]==='sourceId'?sourceSelectorMarkup(f[0],f[1]):fieldMarkup(f,null)).join('')}<button type="submit" class="btn" data-mutation>إضافة الاسم</button><div id="formMsg"></div></form><div id="manageMsg" role="status"></div>${recovery}`);
       const gate = gateFor();
       bindSourceSelector({root,scope,request:api,name:'sourceId'});
