@@ -14,6 +14,8 @@ export type HeritageDetails = Pick<
 export interface HeritageListParams {
   villageId: string;
   filters: {
+    /** Only records created by this user (from verified authentication, never from the client). */
+    createdById?: string;
     search?: string;
     category?: HeritageCategory;
     verificationStatus?: VerificationStatus;
@@ -65,6 +67,7 @@ function buildWhere({ villageId, filters }: HeritageListParams): Prisma.Heritage
   const where: Prisma.HeritageItemWhereInput = {
     ...activeHeritage,
     villageId,
+    createdById: filters.createdById,
     category: filters.category,
     verificationStatus: filters.verificationStatus,
   };

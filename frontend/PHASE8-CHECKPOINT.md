@@ -1,0 +1,11 @@
+# Phase 8 checkpoint — Maps and geography
+
+## Implemented
+- `js/map-view.js`: dependency-free map over OpenStreetMap standard tiles with required attribution, zoom/reset controls, keyboard-focusable markers, escaped popups, a list of all points with links, missing-coordinate counts, zero-coordinate support, tile failure notice, route cleanup. Leaflet was not added: it is not vendored and adding it means downloading third-party files.
+- Village directory: optional map of exactly the current result page (labelled as such).
+- Village page: village point, landmarks and facilities (100 per request, the API maximum), villages within 15 km. A "load more points" button fetches the next page of each kind that has more, on explicit click only, capped at 5 pages (500) per kind; the cap is stated and points to the full lists in the tabs.
+- Interaction: pointer dragging (mouse, pen, touch; the canvas follows the pointer and tiles are re-requested once at the end; a drag is never taken as a marker click), `+`/`−`/reset buttons, keyboard arrows and `+`/`−` when the map is focused, debounced redraw on resize (`ResizeObserver`), clamped/wrapped coordinates (`clampView`, `panView`, `unproject`). One live mount per container: remounting (directory paging) ends the previous mount's listeners and observer; the route scope ends all. OSM attribution kept; tiles load lazily, only for the visible view, no prefetching.
+- `#/village/:slug/geo` (reviewers/admins): explicit candidate lookup via `GET /villages/:id/geo-candidates`, candidate details and match flags, map, explicit single selection, manual confirmation, explicit overwrite when coordinates exist (including zero), expiry and stale-version checks, `POST /villages/:id/geo-enrichment {candidateRef, version, confirm:true, overwriteExisting}`. Errors 400/409/429/503 explained. The browser never calls Nominatim; no automatic or bulk geocoding.
+
+## Tests
+`tests/maps.node.mjs`: 11 tests, all mocked (no provider requests); `tests/pages.node.mjs`: load-more bounds. Live browser (Chromium pane, guest): synthetic pointer drag moved the map and re-requested tiles once; zoom button changed the tile zoom; touch-action `none` on the canvas; attribution present.

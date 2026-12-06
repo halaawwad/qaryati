@@ -5,7 +5,7 @@ import { resolve } from 'node:path';
 export const suites = [
   ...['change-requests.pool', 'change-requests.read', 'change-requests.reject', 'change-requests.submit',
     'population', 'population.preferred', 'population.read', 'population.review', 'sources',
-    'villages.names-review', 'villages.names-unique', 'villages.nearby-deleted', 'villages.search']
+    'ownership', 'villages.names-review', 'villages.names-unique', 'villages.nearby-deleted', 'villages.search']
     .map(name => ({ file: `${name}.postgres.integration.ts`, target: 'legacy' })),
   ...['economy', 'events', 'facilities', 'heritage', 'landmarks', 'statistics', 'growth']
     .map(target => ({ file: `${target === 'growth' ? 'population-growth' : target}.postgres.integration.ts`, target })),

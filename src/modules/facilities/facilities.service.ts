@@ -126,14 +126,14 @@ export class FacilitiesService {
     });
   }
 
-  async list(villageId: string, query: ListFacilitiesQuery): Promise<FacilitiesListResult> {
+  async list(villageId: string, query: ListFacilitiesQuery, createdById?: string): Promise<FacilitiesListResult> {
     // Cross-module existence checks go through the Villages service.
     await this.villages.ensureExists(villageId);
     const pagination = parsePagination(query);
     const result = await this.repository.findMany({
       villageId,
       filters: {
-        search: query.search, facilityType: query.facilityType,
+        createdById, search: query.search, facilityType: query.facilityType,
         verificationStatus: query.verificationStatus, asOfYear: query.asOfYear,
       },
       sort: { field: query.sort ?? 'name', order: query.order ?? 'asc' },

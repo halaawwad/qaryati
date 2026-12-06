@@ -16,6 +16,8 @@ export type EconomyDetails = Pick<
 export interface EconomyListParams {
   villageId: string;
   filters: {
+    /** Only records created by this user (from verified authentication, never from the client). */
+    createdById?: string;
     search?: string;
     category?: EconomicCategory;
     verificationStatus?: VerificationStatus;
@@ -73,6 +75,7 @@ function buildWhere({ villageId, filters }: EconomyListParams): Prisma.EconomicA
   const where: Prisma.EconomicActivityWhereInput = {
     ...activeEconomy,
     villageId,
+    createdById: filters.createdById,
     category: filters.category,
     verificationStatus: filters.verificationStatus,
     isMajor: filters.isMajor,

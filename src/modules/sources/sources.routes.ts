@@ -1,3 +1,4 @@
+import { authenticateOptional } from '../../shared/middlewares/authenticateOptional.js';
 import { Router } from 'express';
 import { authenticate } from '../../shared/middlewares/authenticate.js';
 import { requireRole } from '../../shared/middlewares/requireRole.js';
@@ -21,5 +22,5 @@ sourcesRouter.patch('/:id', authenticate, requireRole('EDITOR', 'REVIEWER', 'ADM
 sourcesRouter.delete('/:id', authenticate, requireRole('ADMIN'),
   validate({ params: sourceParamsSchema, body: deleteSourceSchema }), controller.softDelete);
 
-sourcesRouter.get('/', validate({ query: listSourcesQuerySchema }), controller.list);
-sourcesRouter.get('/:id', validate({ params: sourceParamsSchema }), controller.getById);
+sourcesRouter.get('/', authenticateOptional, validate({ query: listSourcesQuerySchema }), controller.list);
+sourcesRouter.get('/:id', authenticateOptional, validate({ params: sourceParamsSchema }), controller.getById);

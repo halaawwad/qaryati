@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { FacilityType, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -14,6 +15,7 @@ const yearQuerySchema = z.union([z.string().trim().min(1), z.number()])
   .pipe(z.number().int().min(-2147483648).max(2147483647));
 
 export const listFacilitiesQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Shared pagination applies defaults and caps limits above 100.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

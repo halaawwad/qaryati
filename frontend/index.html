@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>قريتي | ذاكرة القرى الفلسطينية</title>
+  <meta name="description" content="قريتي: منصة موثّقة للمعرفة عن القرى الفلسطينية — الأسماء والسكان والتاريخ والمعالم والتراث والاقتصاد.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar__in">
+      <a class="brand" href="#/">
+        <span class="brand__mark" aria-hidden="true"></span>
+        <span class="brand__name">قريتي</span>
+      </a>
+      <nav class="nav" id="nav" aria-label="التنقل الرئيسي"></nav>
+      <div class="prefs"><button type="button" class="prefs__btn" id="langToggle" lang="en">English</button><button type="button" class="prefs__btn" id="themeToggle" aria-pressed="false">الوضع الداكن</button></div>
+    </div>
+    <div class="tatreez" aria-hidden="true"></div>
+  </header>
+
+  <main id="app" tabindex="-1"></main>
+
+  <footer class="footer">
+    <div class="tatreez" aria-hidden="true"></div>
+    <div class="wrap footer__in">
+      <div>
+        <strong class="footer__brand">قريتي</strong>
+        <p>معرفة موثّقة ومراجَعة عن القرى الفلسطينية: كل معلومة لها مصدر، وكل تعديل محفوظ.</p>
+      </div>
+      <div class="footer__meta">
+        <p>البيانات من PCBS وARIJ وUNESCO وOpenStreetMap.</p>
+        <p><span>الصور من</span> <a href="https://unsplash.com" target="_blank" rel="noopener">Unsplash</a> <span>— صور توضيحية عامة</span>.</p>
+        <p class="footer__api"><span>الواجهة متصلة بـ</span> <code id="apiBase"></code></p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -75,8 +75,14 @@ paths:
       operationId: "listVillageHeritageItems"
       summary: "List a village's heritage items"
       description: "Only non-deleted records belonging to a non-deleted village are visible. PENDING, VERIFIED and REJECTED records are public. Source deletion does not hide records. A missing or deleted village returns 404. An active village without matches, or a page beyond the results, returns 200 with an empty data array. Unknown query keys are stripped and ignored."
-      security: []
+      security: [{}, { HeritageBearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
+        - name: createdByMe
+          in: query
+          required: false
+          description: "true lists only records created by the authenticated caller, applied before pagination and totals; all other filters and defaults (including population preferred/includeAll) still apply. The creator comes only from the verified token; creator ids are never accepted. Requires a valid access token of an active account, otherwise 401 (never unfiltered public results). false or omitted: unchanged behaviour."
+          schema: { type: string, enum: ["true", "false"] }
         - { $ref: "#/components/parameters/ContentVillageId" }
         - { $ref: "#/components/parameters/ContentPage" }
         - { $ref: "#/components/parameters/ContentLimit" }
@@ -99,6 +105,8 @@ paths:
             default: "name"
         - { $ref: "#/components/parameters/ContentOrder" }
       responses:
+        "401":
+          description: "createdByMe=true without a valid access token of an active account. Never returned for ordinary public reads."
         "200":
           description: "A page of heritage items."
           headers:
@@ -273,7 +281,8 @@ paths:
       operationId: "getHeritageItem"
       summary: "Get a heritage item"
       description: "Only non-deleted records belonging to a non-deleted village are visible. PENDING, VERIFIED and REJECTED records are public. Source deletion does not hide records."
-      security: []
+      security: [{}, { HeritageBearerAuth: [] }]
+      x-optional-authentication: "Optional authentication. Without an Authorization header the response is unchanged. A valid access token of an active account adds isOwn to each record and the response is sent with Cache-Control private, no-store; a missing, malformed, invalid or expired token, or an inactive or deleted account, is treated as anonymous (no 401). Every response varies on Authorization. Optional authentication grants no additional permission."
       parameters:
         - { $ref: "#/components/parameters/ContentId" }
       responses:
@@ -757,6 +766,9 @@ components:
       type: "object"
       required: ["id", "villageId", "category", "name", "description", "sourceId", "verificationStatus", "version", "createdAt", "updatedAt"]
       properties:
+        isOwn:
+          type: boolean
+          description: "Present only when the request carries a valid access token of an active account: true when that user created the record. No creator id or other user data is exposed. Guests never receive this field."
         id: { type: "string", format: "uuid" }
         villageId: { type: "string", format: "uuid" }
         category: { $ref: "#/components/schemas/HeritageCategory" }

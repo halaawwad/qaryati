@@ -1,3 +1,4 @@
+import { createdByMeParam } from '../../shared/queryParams.js';
 import { LandmarkType, VerificationStatus } from '@prisma/client';
 import { z } from 'zod';
 import { parsePagination } from '../../shared/pagination.js';
@@ -15,6 +16,7 @@ export const landmarkParamsSchema = z.object({
 });
 
 export const listLandmarksQuerySchema = z.object({
+  createdByMe: createdByMeParam,
   // Values above MAX_LIMIT are accepted and capped by parsePagination.
   page: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().optional(),

@@ -248,7 +248,7 @@ export class VillageService {
     private readonly audit: VillageAuditRecorder = villageAudit,
   ) {}
 
-  async list(query: ListVillagesQuery): Promise<VillageListResult> {
+  async list(query: ListVillagesQuery, createdById?: string): Promise<VillageListResult> {
     const pagination = parsePagination(query);
 
     const { items, total } = await this.repository.findMany({
@@ -257,6 +257,7 @@ export class VillageService {
         governorateId: query.governorateId,
         localAuthorityId: query.localAuthorityId,
         verificationStatus: query.verificationStatus,
+        createdById,
       },
       sort: { field: query.sort ?? DEFAULT_SORT, order: query.order ?? DEFAULT_ORDER },
       skip: pagination.skip,

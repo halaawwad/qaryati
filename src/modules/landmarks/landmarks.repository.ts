@@ -19,6 +19,8 @@ export type LandmarkDetails = Pick<
 export interface LandmarkListParams {
   villageId: string;
   filters: {
+    /** Only records created by this user (from verified authentication, never from the client). */
+    createdById?: string;
     search?: string;
     landmarkType?: LandmarkType;
     verificationStatus?: VerificationStatus;
@@ -80,6 +82,7 @@ function buildWhere({ villageId, filters }: LandmarkListParams): Prisma.Landmark
   const where: Prisma.LandmarkWhereInput = {
     ...activeLandmark,
     villageId,
+    createdById: filters.createdById,
     landmarkType: filters.landmarkType,
     verificationStatus: filters.verificationStatus,
   };
