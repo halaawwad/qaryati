@@ -215,7 +215,7 @@ Base URL: `http://localhost:3000/api/v1`. Protected endpoints take `Authorizatio
 
 Pagination uses `page` (default 1) and `limit` (default 20, capped at 100). For a signed-in caller, villages, sources, population records and the five content modules accept `createdByMe=true` to list only the caller's own records, and their records carry `isOwn`, so a client knows which ones the caller may still edit. Every response carries an `X-Request-Id` header, which also appears in the logs and the audit log. Status codes: `400` validation, `401` missing or invalid token, `403` role or ownership, `404` missing or soft-deleted, `409` stale version or duplicate, `422` a rule on related data, `429` rate limit.
 
-The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project. **Public API documentation:** APIDOG_PUBLIC_URL
+The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project. **Public API documentation (Apidog): <https://hu89by3y4n.apidog.io>**
 
 | Area | Spec |
 |---|---|
@@ -429,6 +429,7 @@ Method, per-request metrics, `EXPLAIN` output and caveats: [performance.md](docs
 | [geo-integration.md](docs/geo-integration.md) | Nominatim integration guide |
 | [database.md](docs/database.md), [auth.md](docs/auth.md), [sources.md](docs/sources.md) and the module pages | Module-level notes |
 | [docs/openapi](docs/openapi) | 13 OpenAPI 3.0 files, one per area (also in the team's Apidog project) |
+| [Apidog (public)](https://hu89by3y4n.apidog.io) | The same 13 areas as published, browsable API documentation |
 | [docs/adr](docs/adr) | Architecture decision records 0001–0007, all accepted |
 
 ## Project structure
