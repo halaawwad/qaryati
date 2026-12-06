@@ -1,6 +1,6 @@
 # Qaryati Backend
 
-Qaryati is a REST API for a sourced, reviewed knowledge base about Palestinian villages: identity and alternate names, administrative affiliation, geography, population history by year and source, history, landmarks, heritage, economy and agriculture, and public facilities. Anyone can read; registered editors add information; reviewers verify it; every change is versioned and audited, and conflicting sources are kept side by side instead of being overwritten.
+Qaryati is a REST API for a sourced, reviewed knowledge base about Palestinian villages: identity and alternate names, administrative affiliation, geography, population history by year and source, history, landmarks, heritage, economy and agriculture, and public facilities. Anyone can read; registered editors add information; reviewers verify it. Content writes are audited in the same transaction, records under review carry a `version` that guards against lost updates, and conflicting sources are kept side by side instead of being overwritten (the exceptions are listed in [engineering-decisions.md](docs/engineering-decisions.md) and below).
 
 Built with Node.js 22, Express 5, TypeScript, Prisma 6 (PostgreSQL 16) and Redis 7, as a modular monolith ([ADR 0003](docs/adr/0003-modular-monolith.md)), with OpenStreetMap as the external geographic provider. A dependency-free Arabic / English web [frontend](#frontend) in `frontend/` uses the same API.
 
@@ -27,7 +27,17 @@ curl http://localhost:3000/api/v1/health
 # {"status":"ok","db":"up","redis":"up"}
 ```
 
-The health endpoint returns `200` when PostgreSQL and Redis are both reachable, and `503` otherwise. The container applies pending migrations on start. To load the [seed data](#seed-data), run `npm run db:seed` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` set in `.env`; it can be run again safely (it upserts by fixed ids).
+The health endpoint returns `200` when PostgreSQL and Redis are both reachable, and `503` otherwise. The container applies pending migrations on start.
+
+To load the [seed data](#seed-data) on a new machine, set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` in `.env` (and keep `DATABASE_URL` pointing at `localhost:5433`, or your `POSTGRES_HOST_PORT`), then run from the repository root:
+
+```bash
+npm ci
+npm run prisma:generate
+npm run db:seed
+```
+
+The seed is meant to **initialise a development database**. It upserts by fixed ids and slugs, which avoids duplicates but **does not keep earlier changes**: running it again resets the seed admin's password, role and active flag, rewrites the seeded villages' fields (including coordinates, which also clears `geoDisplayName` and `geoEnrichedAt`), and overwrites the seeded sources, population and content records. Records created through the API are not touched.
 
 ## Frontend
 
@@ -117,7 +127,8 @@ See [`.env.example`](.env.example) for the full list. `.env` is gitignored, so n
 
 ```mermaid
 flowchart LR
-    web["Frontend<br/>frontend/ (HTML, CSS, ES modules)"] -- "HTTPS / JSON<br/>/api/v1" --> api
+    web["Frontend<br/>frontend/ (HTML, CSS, ES modules)"] -- "JSON /api/v1<br/>HTTP locally, HTTPS when deployed" --> api
+    web -- "map tiles" --> tiles["OpenStreetMap<br/>tile server"]
     subgraph compose["Docker Compose"]
         api["Qaryati API<br/>Node.js 22 · Express 5 · TypeScript"]
         pg[("PostgreSQL 16")]
@@ -125,10 +136,12 @@ flowchart LR
     end
     api -- "Prisma + parameterized raw SQL" --> pg
     api -- "rate limits, geo cache" --> redis
-    api -. "integrations/geo<br/>(off by default)" .-> osm["OpenStreetMap<br/>Nominatim"]
+    api -. "integrations/geo<br/>(off by default)" .-> osm["OpenStreetMap<br/>Nominatim search"]
 ```
 
-The API is a **modular monolith**: one deployable service split into feature modules, each with `routes → controller → service → repository`. A module reaches another only through its service, business rules live in services (unit tested with mocked repositories), and only repositories talk to the database. Every audited write and its audit row share one transaction, and writes use optimistic locking with a `version` column. Diagrams of the modules, layers and request lifecycle are in [architecture.md](docs/architecture.md); the schema, relations and constraints in [erd.md](docs/erd.md).
+The browser loads map tiles from OpenStreetMap directly; only the API talks to Nominatim, and only when geographic lookup is enabled.
+
+The API is a **modular monolith**: one deployable service split into feature modules, each layered as `routes → controller → service → repository`. Business rules live in services (unit tested with mocked repositories), and modules normally reach each other through services; the few exceptions, such as the health check querying the database directly and two modules recording audit rows from their repositories, are listed in [architecture.md](docs/architecture.md#3-layers-inside-a-module). An audited write and its audit row share one transaction. Optimistic locking (`version` / `expectedVersion`) is used by the writes that check a version: updates, reviews, preferred selection, source deletes and geo enrichment, but not every write (most deletes and nearby places do not). Diagrams of the modules, layers and request lifecycle are in [architecture.md](docs/architecture.md); the schema, relations and constraints in [erd.md](docs/erd.md).
 
 | Technology | Why |
 |---|---|
@@ -179,6 +192,13 @@ The API works like a reviewed wiki: anyone reads, editors add, reviewers confirm
 | Delete | ❌ | ❌ | ❌ | ✅ |
 | Manage users | ❌ | ❌ | ❌ | ✅ |
 
+Exceptions to the table, as implemented:
+
+- **Rejected records:** a reviewer or administrator may edit a rejected village, alternate name or content record, but not a rejected source or population record (those are closed to direct edits).
+- **Change requests** exist for population records only. A reviewer or administrator cannot approve their own request, but may reject it; the requesting editor may withdraw it.
+- **Versions:** updates, reviews, preferred selection, source deletes and geo enrichment require `version` or `expectedVersion`; other deletes and nearby places do not.
+- **Nearby places** have no owner rule and no verification status (see below).
+
 Registration always creates an `EDITOR`; the first `ADMIN` comes from the seed. Change requests are implemented for **population records only**: for villages, alternate names and the content modules, an editor cannot change a reviewed record and a reviewer or administrator edits it directly (the reason is in [engineering-decisions.md](docs/engineering-decisions.md#10-team-agreements-versus-the-final-implementation)). Nearby places have no owner rule and no verification status: any signed-in role may add one, and only an `ADMIN` may remove one.
 
 Conflicting data is kept, not overwritten: two sources can report different population figures for the same year, and a reviewer marks one as preferred ([ADR 0007](docs/adr/0007-conflicting-population-information.md)). Writes carry the `version` (or `expectedVersion`) the client read, and a stale one returns `409` ([ADR 0005](docs/adr/0005-optimistic-locking-and-audit.md)).
@@ -195,7 +215,7 @@ Base URL: `http://localhost:3000/api/v1`. Protected endpoints take `Authorizatio
 
 Pagination uses `page` (default 1) and `limit` (default 20, capped at 100). For a signed-in caller, villages, sources, population records and the five content modules accept `createdByMe=true` to list only the caller's own records, and their records carry `isOwn`, so a client knows which ones the caller may still edit. Every response carries an `X-Request-Id` header, which also appears in the logs and the audit log. Status codes: `400` validation, `401` missing or invalid token, `403` role or ownership, `404` missing or soft-deleted, `409` stale version or duplicate, `422` a rule on related data, `429` rate limit.
 
-The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project:
+The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project. **Public API documentation:** APIDOG_PUBLIC_URL
 
 | Area | Spec |
 |---|---|
@@ -362,7 +382,7 @@ Four villages have population records only, because no verifiable source was fou
 | Integration | `npm run test:integration:isolated` | All 23 suites in `tests/integration`, each in its own Vitest process on a fresh PostgreSQL 16 and Redis 7 container pair: real SQL, constraints, locks, concurrency and raw queries |
 | Load | k6 scripts in [`k6/`](k6) | Search, village details and write scenarios ([performance.md](docs/performance.md)) |
 
-Latest full run: **2,767** backend unit and HTTP tests, **578** integration tests in 23 suites and **283** frontend tests, all passing (3,628 in total).
+Latest full run (local, 2026-12-05): **2,767** backend unit and HTTP tests, **578** integration tests in 23 suites and **283** frontend tests, all passing (3,628 in total). The frontend tests are run separately with `node --test`; they are not part of the GitHub Actions workflow.
 
 The isolated runner needs Docker with Linux containers, installed dependencies and a generated Prisma client; it does not load `.env`, seed data or use Compose, and it removes only its own labeled containers. Each suite checks that its target is the disposable database it expects before writing anything. Suite inventory, guards, diagnostics and the per-module standalone runners: [integration-testing.md](docs/integration-testing.md).
 
@@ -370,16 +390,22 @@ GitHub Actions ([ci.yml](.github/workflows/ci.yml)) runs on every pull request a
 
 ## Performance
 
-Load tests use [k6](https://k6.io) with 20 virtual users for 60 s after a discarded warm-up, on 20,014 villages and 26,068 alternate names, under a quiet-machine gate. Rate limiting is disabled for the runs only.
+Load tests use [k6](https://k6.io): 20 virtual users (constant), 60 s measured after a 15 s warm-up that is discarded, on a laptop under a quiet-machine gate, with rate limiting disabled for the runs only. Every number below is copied from the k6 result files in [`k6/results`](k6/results) and [k6/write-performance](k6/write-performance/README.md). The results describe one machine and one run each; they are **not** production capacity.
 
-| Scenario | Result |
-|---|---|
-| **Village search** (`GET /villages?search=`), the optimisation | A sequential scan was the bottleneck. `pg_trgm` GIN indexes plus a `UNION` rewrite of the query took the median from **908 ms to 176 ms**, p95 from 1,305 ms to 335 ms, and throughput from 22.7 to 108.7 requests/s, with 0 errors and identical results |
-| **Village details** (`GET /villages/:idOrSlug`) | 330.7 requests/s, 0 errors, p50 52.2 ms and p95 95.6 ms over all requests on an isolated stack, with no cache |
-| **Village writes** (create, update, verify, reject and delete, each with its audit row) | 133.5 requests/s, 0 errors |
-| **Source and population writes** (isolated workload) | 262.2 requests/s, average 82.5 ms, p95 170.5 ms, 0 % failed requests; 4,785 deliberate `409` conflicts, and every successful write matched by its audit row |
+| Scenario | Dataset and code | Average | p95 | Throughput | Unexpected errors |
+|---|---|---|---|---|---|
+| Village search, **before** ([result](k6/results/2026-11-23-before-rerun-20k.txt)) | 20,014 villages and 26,068 alternate names; code before the `UNION`, no trigram indexes | 874.7 ms | 1,305.0 ms | 22.69 req/s | 0 % |
+| Village search, after the trigram indexes ([result](k6/results/2026-11-23-after-indexes-20k.txt)) | Same data; indexes added, Prisma query unchanged | 669.1 ms | 1,013.2 ms | 29.67 req/s | 0 % |
+| Village search, **after** the `UNION` ([result](k6/results/2026-11-23-after-union-20k.txt)) | Same data; indexes plus the `UNION` query | **182.5 ms** | **334.7 ms** | **108.74 req/s** | 0 % |
+| Village details by id and slug ([result](k6/results/2026-12-01-details-isolated-20k.txt)) | Same data on an isolated stack, `main@5125d27` | 58.8 ms | 95.6 ms | 330.68 req/s | 0 % (the deliberate 404s for unknown villages are expected) |
+| Village writes: create, update, verify, reject, delete ([result](k6/results/2026-11-23-writes-20k.txt)) | Same data, `main@dec2f22` | 146.9 ms | 215.6 ms | 133.52 req/s | 0 % (1,023 deliberate stale-version `409`s are expected; 0 unexpected `409`s; 7,161 successful writes, one audit row each) |
+| Source and population writes ([workload](k6/write-performance/README.md)) | Isolated workload with a small synthetic fixture, baseline commit `efa86e0` | 82.48 ms | 170.52 ms | 262.20 req/s | 0 / 15,951 failed requests; 0 / 14,355 unexpected mutation responses (4,785 deliberate `409`s are expected) |
 
-Method, all metrics, `EXPLAIN` output and caveats: [performance.md](docs/performance.md), [k6/](k6) and [k6/write-performance](k6/write-performance/README.md).
+**The optimisation (village search).** The bottleneck was the query Prisma generates for a case-insensitive search over names, slug and alternate names: an `OR` with an `IN` subquery, which made PostgreSQL scan the whole `villages` table (shown with `EXPLAIN ANALYZE`). Trigram GIN indexes alone helped little, because the planner still could not use them through that `OR`; rewriting the query as a `UNION` in parameterized raw SQL let each part use its own index. Median 908 ms → 176 ms, p95 1,305 ms → 335 ms, throughput 22.7 → 108.7 requests/s, with identical results. This before / after comparison applies to the search only.
+
+**The other scenarios** have no before / after comparison: nothing was changed for them, so they are reference measurements. Village details shows no bottleneck that indexes would not cover, which is why village reads are not cached. For the source and population writes, population create and update had the highest averages, but the run did not measure database waits or pool usage, so no component is established as their bottleneck; that workload does not cover change request approval or withdrawal.
+
+Method, per-request metrics, `EXPLAIN` output and caveats: [performance.md](docs/performance.md).
 
 ## Known limitations
 

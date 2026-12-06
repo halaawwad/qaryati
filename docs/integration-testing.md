@@ -29,6 +29,7 @@ Every file is under `tests/integration/`. Counts are obtained from executed Vite
 | villages.names-unique.postgres.integration.ts | Legacy | None |
 | villages.nearby-deleted.postgres.integration.ts | Legacy | None |
 | villages.search.postgres.integration.ts | Legacy | None |
+| ownership.postgres.integration.ts | Legacy | None |
 | economy.postgres.integration.ts | Marked economy | test-economy-integration.mjs |
 | events.postgres.integration.ts | Marked events | test-events-integration.mjs |
 | facilities.postgres.integration.ts | Marked facilities | test-facilities-integration.mjs |
@@ -90,7 +91,9 @@ Capture console output outside the repository when reproducing a failure, for ex
 
 Run typecheck, the full default unit/mock HTTP suite, build, dependency audit, and the isolated integration command. Review the workflow diff and run `git diff --check`. Local execution validates the orchestrator and tests, but only an actual GitHub Actions run can establish hosted-runner success. The default tests intentionally use mocks and cannot replace the integration job.
 
-Verified locally on 2026-12-02 after Coverage registration: 22 mandatory suites, 547 passed integration tests (the original 539 plus eight Coverage tests), with zero failures, skips, pending or todo tests. The default suite passed 2,623 tests across 88 files, including 52 Coverage runner regressions. The full integration run used Windows/Node 24.14.1; the new helper also passed a smoke check under Linux/Node 22.23.5. Counts describe this execution only and are not hardcoded acceptance criteria. Hosted CI for these changes remains pending.
+**Latest verification (2026-12-05, after the frontend and ownership changes):** 23 mandatory suites, 578 passed integration tests, with zero failures and skips; the default suite passed 2,767 tests across 93 files. The frontend's 283 tests (`node --test frontend/tests/*.node.mjs`) were run separately; they are not part of this runner or of the GitHub Actions workflow.
+
+Earlier result, kept for history: verified locally on 2026-12-02 after Coverage registration: 22 mandatory suites, 547 passed integration tests (the original 539 plus eight Coverage tests), with zero failures, skips, pending or todo tests. The default suite passed 2,623 tests across 88 files, including 52 Coverage runner regressions. The full integration run used Windows/Node 24.14.1; the new helper also passed a smoke check under Linux/Node 22.23.5. Counts describe this execution only and are not hardcoded acceptance criteria. Hosted CI for these changes remains pending.
 
 ## Coverage target
 
