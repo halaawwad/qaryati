@@ -2,9 +2,9 @@
 
 Qaryati is a REST API for a sourced, reviewed knowledge base about Palestinian villages: identity and alternate names, administrative affiliation, geography, population history by year and source, history, landmarks, heritage, economy and agriculture, and public facilities. Anyone can read; registered editors add information; reviewers verify it; every change is versioned and audited, and conflicting sources are kept side by side instead of being overwritten.
 
-Built with Node.js 22, Express 5, TypeScript, Prisma 6 (PostgreSQL 16) and Redis 7, as a modular monolith ([ADR 0003](docs/adr/0003-modular-monolith.md)), with OpenStreetMap as the external geographic provider.
+Built with Node.js 22, Express 5, TypeScript, Prisma 6 (PostgreSQL 16) and Redis 7, as a modular monolith ([ADR 0003](docs/adr/0003-modular-monolith.md)), with OpenStreetMap as the external geographic provider. A dependency-free Arabic / English web [frontend](#frontend) in `frontend/` uses the same API.
 
-**Contents:** [Quick start](#quick-start-docker) · [Scripts](#scripts) · [Environment](#environment-variables) · [Features](#features) · [Roles](#roles-and-permissions) · [API](#api) · [Modules](#modules) · [Seed data](#seed-data) · [Testing](#testing) · [Performance](#performance) · [Documentation](#documentation) · [Structure](#project-structure) · [Team](#team)
+**Contents:** [Quick start](#quick-start-docker) · [Frontend](#frontend) · [Architecture](#architecture-and-technology-choices) · [Scripts](#scripts) · [Environment](#environment-variables) · [Features](#features) · [Roles](#roles-and-permissions) · [API](#api) · [Modules](#modules) · [Seed data](#seed-data) · [Testing](#testing) · [Performance](#performance) · [Known limitations](#known-limitations) · [Documentation](#documentation) · [Structure](#project-structure) · [Team](#team)
 
 ## Prerequisites
 
@@ -28,6 +28,27 @@ curl http://localhost:3000/api/v1/health
 ```
 
 The health endpoint returns `200` when PostgreSQL and Redis are both reachable, and `503` otherwise. The container applies pending migrations on start. To load the [seed data](#seed-data), run `npm run db:seed` with `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` set in `.env`; it can be run again safely (it upserts by fixed ids).
+
+## Frontend
+
+`frontend/` is the web interface: plain HTML, CSS and native ES modules, with no build step and no third-party libraries. With the backend running:
+
+```bash
+cd frontend
+python -m http.server 5173 --bind ::1      # or: npx http-server . -p 5173 -a localhost -c-1
+```
+
+Open `http://localhost:5173`. Port 5173 matters: it is the origin allowed by `CORS_ORIGINS` in `.env`, and the API address (`http://localhost:3000/api/v1`) is set in `frontend/js/config.js`. The files must be served over HTTP, not opened directly from disk.
+
+| Area | What it offers |
+|---|---|
+| Public pages | Home with search and figures, village directory (search, governorate filter, sorting, pagination), village page (overview, facts, population curve from the growth endpoint, landmarks, heritage, economy, facilities, events, alternate names, statistics, data coverage, nearby villages), sources, about |
+| Maps | Interactive OpenStreetMap maps for villages and their places (OSM tiles with attribution, no map library) |
+| Contributors | Register and sign in; add and edit villages, alternate names, sources, population records and all content types; change requests for verified population records; **My records** lists what the signed-in user created (`createdByMe=true`) |
+| Reviewers and admins | **Review workspace** for pending records, verify / reject, preferred population records, change request approval, reviewed geographic enrichment, and **user management** (roles and activation) for admins |
+| Experience | Arabic (right to left, default) and English interface, light and dark themes following the system or the user's choice, responsive layouts, accessible forms, and conflict messages when a record changed in the meantime (`409`) |
+
+The pages hide actions the current role cannot use, and the API still enforces every rule. Architecture, session refresh and the manual browser checklist are in [frontend/FOUNDATION.md](frontend/FOUNDATION.md); run its tests with `node --test frontend/tests/*.node.mjs`.
 
 ## Ports
 
@@ -92,6 +113,46 @@ See [`.env.example`](.env.example) for the full list. `.env` is gitignored, so n
 | `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` | The first admin, created by the seed |
 | `GEO_*` | Geographic integration, see [below](#geographic-environment-variables) |
 
+## Architecture and technology choices
+
+```mermaid
+flowchart LR
+    web["Frontend<br/>frontend/ (HTML, CSS, ES modules)"] -- "HTTPS / JSON<br/>/api/v1" --> api
+    subgraph compose["Docker Compose"]
+        api["Qaryati API<br/>Node.js 22 · Express 5 · TypeScript"]
+        pg[("PostgreSQL 16")]
+        redis[("Redis 7")]
+    end
+    api -- "Prisma + parameterized raw SQL" --> pg
+    api -- "rate limits, geo cache" --> redis
+    api -. "integrations/geo<br/>(off by default)" .-> osm["OpenStreetMap<br/>Nominatim"]
+```
+
+The API is a **modular monolith**: one deployable service split into feature modules, each with `routes → controller → service → repository`. A module reaches another only through its service, business rules live in services (unit tested with mocked repositories), and only repositories talk to the database. Every audited write and its audit row share one transaction, and writes use optimistic locking with a `version` column. Diagrams of the modules, layers and request lifecycle are in [architecture.md](docs/architecture.md); the schema, relations and constraints in [erd.md](docs/erd.md).
+
+| Technology | Why |
+|---|---|
+| Node.js 22, Express 5, TypeScript (strict) | One language across modules for a four-person team; Express 5 sends async errors to one error handler; shared types catch contract mistakes at compile time |
+| PostgreSQL 16 | Partial unique indexes, check constraints, window functions (`LAG`) and `pg_trgm`, which the data rules, population growth and search rely on |
+| Prisma 6 | Typed client and versioned migrations, with `$queryRaw` tagged templates (always bound parameters) where SQL is clearly better |
+| zod | One schema both validates each request and gives its TypeScript type |
+| Redis 7 | Shared rate-limit counters and the geographic lookup cache and coordination |
+| Docker Compose | The same app, database and cache for every member and for the grader, with one command |
+
+The full reasoning, including maintainability, security, testability, scalability and development efficiency, and the alternatives that were rejected, is in the ADRs:
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-reference-tables-read-only.md) | Reference tables are read-only and have no soft delete |
+| [0002](docs/adr/0002-technology-stack.md) | Technology stack: Node.js, Express 5, TypeScript, PostgreSQL, Prisma, Redis |
+| [0003](docs/adr/0003-modular-monolith.md) | Modular monolith with a fixed layered module structure |
+| [0004](docs/adr/0004-authentication-tokens.md) | Short-lived JWT access tokens with rotating opaque refresh tokens |
+| [0005](docs/adr/0005-optimistic-locking-and-audit.md) | Optimistic locking with a version column and same-transaction audit |
+| [0006](docs/adr/0006-reviewed-village-geo-enrichment.md) | Reviewed village geo enrichment through a replaceable provider |
+| [0007](docs/adr/0007-conflicting-population-information.md) | Conflicting population information and reviewed source selection |
+
+Other engineering choices (DTOs and errors, caching, logging, configuration, testing strategy, and where the result differs from the team's plan) are in [engineering-decisions.md](docs/engineering-decisions.md).
+
 ## Features
 
 | # | Feature | Owner |
@@ -100,6 +161,7 @@ See [`.env.example`](.env.example) for the full list. `.env` is gitignored, so n
 | 7–12 | Villages CRUD with verification, search / filter / sort / pagination, alternate names with verification, governorates and local authorities, nearby villages, k6 read performance | Yaman |
 | 13–18 | Sources with verification, population records by year and source, verification and preferred records, audit log, change requests and conflicts, village data coverage, k6 write performance | Sara |
 | 19–25 | Historical events, landmarks, heritage, economy and agriculture, facilities (all with verification), village statistics, village location, OpenStreetMap integration, isolated integration test runner | Zeina |
+| — | Web frontend: started by Hala, completed by Zeina (management, review workspace, My records, admin, maps, Arabic / English, dark mode) | Hala, Zeina |
 
 Every module has unit and integration tests and an OpenAPI file, and each member recorded their main design decision as an ADR ([docs/adr](docs/adr)). Population growth and village data coverage were added after the final audit of the team's agreements; see [engineering-decisions.md](docs/engineering-decisions.md#10-team-agreements-versus-the-final-implementation).
 
@@ -131,7 +193,7 @@ Base URL: `http://localhost:3000/api/v1`. Protected endpoints take `Authorizatio
 | Single item | `{ "data": { ... } }` |
 | Error | `{ "error": { code, message, details: [{ field, message }], requestId } }` |
 
-Pagination uses `page` (default 1) and `limit` (default 20, capped at 100). Every response carries an `X-Request-Id` header, which also appears in the logs and the audit log. Status codes: `400` validation, `401` missing or invalid token, `403` role or ownership, `404` missing or soft-deleted, `409` stale version or duplicate, `422` a rule on related data, `429` rate limit.
+Pagination uses `page` (default 1) and `limit` (default 20, capped at 100). For a signed-in caller, villages, sources, population records and the five content modules accept `createdByMe=true` to list only the caller's own records, and their records carry `isOwn`, so a client knows which ones the caller may still edit. Every response carries an `X-Request-Id` header, which also appears in the logs and the audit log. Status codes: `400` validation, `401` missing or invalid token, `403` role or ownership, `404` missing or soft-deleted, `409` stale version or duplicate, `422` a rule on related data, `429` rate limit.
 
 The endpoints are documented in OpenAPI 3.0 files under [`docs/openapi`](docs/openapi), also imported into the team's Apidog project:
 
@@ -203,7 +265,7 @@ Paths are under `/api/v1`. **Public** = no token; **Signed in** = `EDITOR`, `REV
 - `GET /villages` lists villages with pagination, search (`search`, matched in Arabic and English names, slugs and alternate names), filters (`governorateId`, `localAuthorityId`, `verificationStatus`) and sorting (`sort` = `nameAr`, `nameEn`, `createdAt`, `elevationM`, `areaDunums`; `order` = `asc` / `desc`). `GET /villages/:idOrSlug` returns one village by UUID or slug.
 - Search uses `pg_trgm` GIN indexes and a raw-SQL `UNION`, so each part uses its own index; this is the measured optimisation in [performance.md](docs/performance.md) (median 908 ms → 176 ms). Wildcards in the search term are matched literally.
 - `POST`, `PATCH` and `DELETE /villages` follow the roles table above, with optimistic locking (`version`), soft delete and an audit row in the same transaction; `POST /villages/:id/verify` and `/reject` are for reviewers and administrators.
-- Alternate names (`/villages/:id/names`) store former names, spellings and transliterations with their language (`ar` / `en`), type, period and source. Verifying or rejecting one works exactly like a village: the body carries the `version` the reviewer read, a stale one is a `409` that writes nothing, and each decision increments `version` and writes one `VERIFY` or `REJECT` audit row in the same transaction. A missing or deleted village or name is a `404`, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
+- Alternate names (`/villages/:id/names`) store former names, spellings and transliterations with their language (`ar` / `en`), type, period and source; each name in a village's details carries its `version` and `verificationStatus`. Verifying or rejecting one works exactly like a village: the body carries the `version` the reviewer read, a stale one is a `409` that writes nothing, and each decision increments `version` and writes one `VERIFY` or `REJECT` audit row in the same transaction. A missing or deleted village or name is a `404`, checked before the version. Deciding the same thing twice is not a no-op: the second request needs the new `version`. Editing a name afterwards sends it back to `PENDING`.
 - A village cannot have two active alternate names with the same text (ignoring case) in the same language: the second one is `409 VILLAGE_NAME_EXISTS`, on create and on update. The service checks this first, and a partial unique index on `village_names` (`village_id`, `language`, `lower(name)`, where the name is not deleted) makes sure two simultaneous requests cannot both succeed.
 - Nearby villages: `GET /villages/:idOrSlug/nearby` returns the stored relations; with `?radiusKm=` (up to 50) it computes distances with the Haversine formula in raw SQL from the stored coordinates, nearest first, and returns `422 VILLAGE_HAS_NO_COORDINATES` when the village has none. A relation whose other village is soft-deleted is left out, in both directions and in the radius search; the relation row itself stays in the database.
 - `GET /governorates`, `GET /governorates/:id` and `GET /governorates/:id/local-authorities` expose the administrative hierarchy as read-only reference data ([ADR 0001](docs/adr/0001-reference-tables-read-only.md)).
@@ -296,8 +358,11 @@ Four villages have population records only, because no verifiable source was fou
 | Level | Command | What it covers |
 |---|---|---|
 | Unit and HTTP | `npm test` | Services, schemas, middlewares and routes with supertest; PostgreSQL and Redis are mocked, so no services are needed |
-| Integration | `npm run test:integration:isolated` | All 22 suites in `tests/integration`, each in its own Vitest process on a fresh PostgreSQL 16 and Redis 7 container pair: real SQL, constraints, locks, concurrency and raw queries |
+| Frontend | `node --test frontend/tests/*.node.mjs` | Pages, forms, permissions, session refresh and API calls with a mocked `fetch` and a small DOM adapter |
+| Integration | `npm run test:integration:isolated` | All 23 suites in `tests/integration`, each in its own Vitest process on a fresh PostgreSQL 16 and Redis 7 container pair: real SQL, constraints, locks, concurrency and raw queries |
 | Load | k6 scripts in [`k6/`](k6) | Search, village details and write scenarios ([performance.md](docs/performance.md)) |
+
+Latest full run: **2,767** backend unit and HTTP tests, **578** integration tests in 23 suites and **283** frontend tests, all passing (3,628 in total).
 
 The isolated runner needs Docker with Linux containers, installed dependencies and a generated Prisma client; it does not load `.env`, seed data or use Compose, and it removes only its own labeled containers. Each suite checks that its target is the disposable database it expects before writing anything. Suite inventory, guards, diagnostics and the per-module standalone runners: [integration-testing.md](docs/integration-testing.md).
 
@@ -315,6 +380,15 @@ Load tests use [k6](https://k6.io) with 20 virtual users for 60 s after a discar
 | **Source and population writes** (isolated workload) | 262.2 requests/s, average 82.5 ms, p95 170.5 ms, 0 % failed requests; 4,785 deliberate `409` conflicts, and every successful write matched by its audit row |
 
 Method, all metrics, `EXPLAIN` output and caveats: [performance.md](docs/performance.md), [k6/](k6) and [k6/write-performance](k6/write-performance/README.md).
+
+## Known limitations
+
+- **Access tokens are stateless.** Deactivating a user revokes their refresh tokens at once, but an access token issued before keeps working until it expires (15 minutes by default), and a role change reaches protected routes only with the next token. Checking the user on every request would add a database query to every protected call ([security.md](docs/security.md), finding 7).
+- **Change requests cover population records only.** For villages, alternate names, sources and the content modules, an editor cannot change a reviewed record; a reviewer or administrator edits it directly.
+- **Repeated reviews differ by module.** A repeated verify or reject bumps `version` for villages, alternate names and the content modules, and is a no-op for sources and population records.
+- **Geographic enrichment is off by default.** Fetching candidates for a village (Beita) from Nominatim through the frontend was tested and the Redis cache was in place, but the test did not prove whether the last request was a live call or a cache hit, and the candidate was not applied, so no village was changed.
+- **Seed coverage is uneven.** Only data with a cited source is seeded; four villages have population records only.
+- **Performance runs** are single 60-second runs on a laptop with rate limiting disabled; they compare before and after, not production capacity.
 
 ## Documentation
 
@@ -334,6 +408,7 @@ Method, all metrics, `EXPLAIN` output and caveats: [performance.md](docs/perform
 ## Project structure
 
 ```
+frontend/        Web interface (HTML, CSS, ES modules) and its Node tests
 prisma/          Prisma schema, migrations, seed and the seed dataset (data/localities.json)
 src/
   config/        Environment validation (zod)
@@ -355,7 +430,7 @@ k6/              Load tests, data scripts and results
 
 | Member | Area |
 |---|---|
-| Hala Awwad | Platform: project setup, database and seed data, authentication, permissions, user management, security, CI, population growth, documentation |
+| Hala Awwad | Platform: project setup, database and seed data, authentication, permissions, user management, security, CI, population growth, first frontend, documentation |
 | Yaman Abo Asal | Villages, search, alternate names, governorates, nearby villages, read performance |
 | Sara Abd-aldayem | Sources, population, verification, audit, change requests, village data coverage, write performance |
-| Zeina Anabtawi | Historical events, landmarks, heritage, economy, facilities, village statistics, geographic integration, isolated integration testing |
+| Zeina Anabtawi | Historical events, landmarks, heritage, economy, facilities, village statistics, geographic integration, isolated integration testing, frontend completion |
