@@ -349,6 +349,7 @@ Besides primary and foreign keys, the database enforces these rules. The partial
 | `villages` | `slug` unique; `pcbs_code` unique when set | Unique indexes |
 | `nearby_places` | (`village_id`, `place_name`) unique | Composite unique index |
 | `population_records` | (`village_id`, `reference_year`, `source_id`) unique | Composite unique index |
+| `village_names` | One active alternate name per village, language and name, ignoring case: unique (`village_id`, `language`, `lower(name)`) `WHERE deleted_at IS NULL` | Partial expression unique index (`village_names_village_language_name_active_key`) |
 | `population_records` | **At most one preferred record per village and year**: unique (`village_id`, `reference_year`) `WHERE is_preferred = true` | Partial unique index (`population_records_one_preferred_per_year_idx`) |
 | `nearby_places` | A village pair is stored once, in either direction: unique (`LEAST(village_id, related_village_id)`, `GREATEST(...)`) `WHERE related_village_id IS NOT NULL` | Expression unique index (`nearby_places_unique_village_pair_idx`) |
 | `nearby_places` | A village cannot be near itself: `related_village_id IS NULL OR village_id <> related_village_id` | Check constraint |
